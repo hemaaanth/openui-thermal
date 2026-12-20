@@ -42,6 +42,7 @@
           </div>
         </div>
 
+        <p class="pan-hint" id="pan-hint" hidden>80 mm shown at 1:1, wider than this screen. Swipe the paper →</p>
         <div class="machine" id="machine">
           <div class="printer" aria-hidden="true">
             <div class="printer-face">
@@ -51,6 +52,7 @@
             <div class="slot"></div>
           </div>
           <div class="playback-tag" id="playback-tag" hidden>Playback · recorded program · not a live model</div>
+          <div class="pan" id="pan">
           <div class="paper" id="paper" tabindex="0" aria-label="Printed slip. Tap to skip printing.">
             <div class="feed">
               <div class="sheet">
@@ -58,6 +60,7 @@
               </div>
             </div>
             <div class="tear" aria-hidden="true"></div>
+          </div>
           </div>
           <button type="button" class="skip" id="skip">Skip</button>
         </div>
@@ -92,14 +95,7 @@
         <section class="agent" aria-labelledby="agent-title">
           <h2 class="label" id="agent-title">Give your agent a printer</h2>
           <p class="agent-copy">Your agent calls one tool with a short program. The slip prints on your desk.</p>
-          <div class="snippet">
-            <div class="snippet-head"><span id="mcp-label"></span><button type="button" class="btn ghost small" data-copy="mcp">Copy</button></div>
-            <pre><code id="mcp-snippet"></code></pre>
-          </div>
-          <div class="snippet">
-            <div class="snippet-head"><span id="cli-label"></span><button type="button" class="btn ghost small" data-copy="cli">Copy</button></div>
-            <pre><code id="cli-snippet"></code></pre>
-          </div>
+          <div id="snippets"></div>
           <button type="button" class="btn wide" id="copy-guide">Copy agent guide</button>
           <p class="fine" id="guide-size"></p>
         </section>

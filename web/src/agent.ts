@@ -1,20 +1,49 @@
-// Agent setup snippets. Exact text copied from docs/agents.md (owned by the
-// CLI/MCP unit). Checked against unit-2-agent-interface at 78de00a: same text.
-// If docs/agents.md changes, copy the new text here. This is the only file to edit.
-export const AGENT_DOCS_READY = true;
+// Agent setup snippets shown on the page. docs/agents.md on main is the source
+// of truth; each `text` is copied from one fenced block there, character for
+// character. web/test/agent.test.ts fails if a snippet drifts from the doc.
+// To sync after a doc change, edit only this file.
 
-// docs/agents.md, section "Cursor" (same shape works for most MCP clients).
-export const MCP_LABEL = "MCP config (Cursor and most clients)";
-export const MCP_SNIPPET = `{
+export type AgentSnippet = {
+  id: string;
+  /** Short label above the snippet. */
+  label: string;
+  /** Exact text of a fenced block in docs/agents.md. */
+  text: string;
+};
+
+/** Step 1: one install line. docs/agents.md, section "Run from Git". */
+export const INSTALL: AgentSnippet = {
+  id: "install",
+  label: "1 · Install (Node 20.19+)",
+  text: "DO_NOT_TRACK=1 npm install -g github:hemaaanth/openui-thermal",
+};
+
+/** Step 2: one setup line for the visitor's agent. Sections named in each label. */
+export const SETUP: AgentSnippet[] = [
+  {
+    id: "claude",
+    label: "2 · Claude Code",
+    text: "claude mcp add thermal -- openui-thermal mcp",
+  },
+  {
+    id: "cursor",
+    label: "2 · Cursor, .cursor/mcp.json",
+    text: `{
   "mcpServers": {
     "thermal": {
-      "command": "node",
-      "args": ["/path/to/openui-thermal/dist/cli/index.js", "mcp"],
-      "env": { "DO_NOT_TRACK": "1" }
+      "command": "openui-thermal",
+      "args": ["mcp"]
     }
   }
-}`;
+}`,
+  },
+  {
+    id: "codex",
+    label: "2 · Codex, ~/.codex/config.toml",
+    text: `[mcp_servers.thermal]
+command = "openui-thermal"
+args = ["mcp"]`,
+  },
+];
 
-// docs/agents.md, section "Claude Code".
-export const CLI_LABEL = "Claude Code, from the repo folder";
-export const CLI_SNIPPET = `claude mcp add --scope project --transport stdio thermal --env DO_NOT_TRACK=1 -- node "$PWD/dist/cli/index.js" mcp`;
+export const AGENT_SNIPPETS: AgentSnippet[] = [INSTALL, ...SETUP];
