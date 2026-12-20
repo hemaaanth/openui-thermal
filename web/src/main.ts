@@ -4,7 +4,7 @@ import { Paper, pickScale } from "./paper";
 import { SLIPS, type Slip } from "./slips";
 import { decodeShare, encodeShare } from "./share";
 import { escposDownload, pngDownload, saveDownload } from "./downloads";
-import { AGENT_DOCS_READY, CLI_SNIPPET, MCP_SNIPPET } from "./agent";
+import { AGENT_DOCS_READY, CLI_LABEL, CLI_SNIPPET, MCP_LABEL, MCP_SNIPPET } from "./agent";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -12,6 +12,8 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 $("#headline").textContent = HEADLINE;
 $("#pitch").textContent = PITCH;
 ($("#repo-link") as HTMLAnchorElement).href = REPO_URL;
+$("#mcp-label").textContent = MCP_LABEL;
+$("#cli-label").textContent = CLI_LABEL;
 $("#mcp-snippet").textContent = MCP_SNIPPET + (AGENT_DOCS_READY ? "" : "\n// placeholder: final text comes from docs/agents.md");
 $("#cli-snippet").textContent = CLI_SNIPPET + (AGENT_DOCS_READY ? "" : "\n# placeholder: final text comes from docs/agents.md");
 
