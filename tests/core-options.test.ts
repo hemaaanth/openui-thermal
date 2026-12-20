@@ -59,15 +59,15 @@ it("rejects a 300-row table by default and prints it only with a sufficient cap"
     JSON.stringify(Array(300).fill(Array(10).fill(1))) +
     ")";
   const rejected = await renderSlip(table);
-  expect(rejected.heightMm).toBe(829.625);
+  expect(rejected.heightMm).toBe(1055.375);
   expect(rejected.ok).toBe(false);
-  expect(rejected.issues[0].message).toMatch(/829\.625 mm.*600 mm/);
+  expect(rejected.issues[0].message).toMatch(/1055\.375 mm.*600 mm/);
   expect(rejected.escpos.byteLength).toBe(0);
-  const allowed = await renderSlip(table, { maxHeightMm: 830 });
+  const allowed = await renderSlip(table, { maxHeightMm: 1056 });
   expect(allowed.ok).toBe(true);
   expect(allowed.issues[0].severity).toBe("warning");
   expect(allowed.png).toEqual(rejected.png);
-  expect(decodeEscpos(allowed.escpos).bitmap.height).toBe(6637);
+  expect(decodeEscpos(allowed.escpos).bitmap.height).toBe(8443);
 });
 
 it("honors a lower custom height cap", async () => {

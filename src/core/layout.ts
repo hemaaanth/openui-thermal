@@ -151,20 +151,24 @@ export class Layout {
           !a.style && ["solid", "double", "dashed"].includes(String(a.label));
         const style = short ? a.label : a.style;
         const label = short ? "" : printable(a.label);
+        const mid = y + (label ? 2 + small.height / 2 : 10);
         function rule(left: number, width: number) {
           if (style === "dashed") {
             for (let i = 0; i < width; i += 16)
-              p.fill(left + i, y + 9, Math.min(9, width - i), 2);
+              p.fill(left + i, mid - 1, Math.min(9, width - i), 2);
           } else if (style === "double") {
-            p.fill(left, y + 6, width, 2);
-            p.fill(left, y + 12, width, 2);
-          } else p.fill(left, y + 9, width, 2);
+            p.fill(left, mid - 4, width, 2);
+            p.fill(left, mid + 2, width, 2);
+          } else p.fill(left, mid - 1, width, 2);
         }
         if (!label) {
           rule(x, w);
           return y + 20;
         }
-        const side = Math.max(12, Math.floor((w - label.length * 8 - 20) / 2));
+        const side = Math.max(
+          12,
+          Math.floor((w - label.length * small.width - 20) / 2),
+        );
         rule(x, side);
         rule(x + w - side, side);
         return (
@@ -258,10 +262,11 @@ export class Layout {
         for (const [i, item] of items.entries()) {
           const { time, title, description } = fields(item);
           if (i) y += 14;
-          if (i) p.fill(x + 5, prev + 7, 2, y - prev);
-          p.fill(x + 1, y + 3, 10, 10);
-          p.fill(x + 3, y + 1, 6, 14);
-          prev = y;
+          const mid = y + small.height / 2;
+          if (i) p.fill(x + 5, prev, 2, mid - prev);
+          p.fill(x + 1, mid - 5, 10, 10);
+          p.fill(x + 3, mid - 7, 6, 14);
+          prev = mid;
           y = p.text(time, x + 24, y, w - 24, small) + 2;
           y = p.text(title, x + 24, y, w - 24, bold);
           if (description) y = p.text(description, x + 24, y + 2, w - 24, body);
