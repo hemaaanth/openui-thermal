@@ -128,11 +128,16 @@ export async function startMcp(): Promise<void> {
             // All copies produce the same file.
             await sendToPrinter(target, result.escpos);
             status = `Preview only (${length}). Emulator target: ${target}.`;
+          } else if (printer.kind === "file") {
+            const jobs = Buffer.concat(
+              Array.from({ length: copies }, () => result.escpos),
+            );
+            await sendToPrinter(target, jobs);
+            status = `Saved ${copies} ${copies === 1 ? "copy" : "copies"} to ${target} (${length} per copy).`;
           } else {
             for (; sent < copies; sent++)
               await sendToPrinter(target, result.escpos);
-            const verb = printer.kind === "file" ? "Saved" : "Printed";
-            status = `${verb} ${copies} ${copies === 1 ? "copy" : "copies"} to ${target} (${length} per copy).`;
+            status = `Printed ${copies} ${copies === 1 ? "copy" : "copies"} to ${target} (${length} per copy).`;
           }
         }
       } catch (error) {
@@ -159,6 +164,7 @@ export async function startMcp(): Promise<void> {
     {
       description:
         "Get the full OpenUI Lang print guide and supported paper widths.",
+      annotations: { readOnlyHint: true, openWorldHint: false },
     },
     () => ({ content: [{ type: "text", text: guide }] }),
   );

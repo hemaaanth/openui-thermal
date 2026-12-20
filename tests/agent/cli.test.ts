@@ -126,6 +126,9 @@ it("exits 2 on transport errors and bad options", async () => {
   const misuse = await run(["preview", "-", "--scale", "0"], SAMPLE);
   expect(misuse.code).toBe(2);
   expect(misuse.stderr).toContain("--scale must be an integer");
+  const emptyTarget = await run(["print", "-", "--printer", ""], SAMPLE);
+  expect(emptyTarget.code).toBe(2);
+  expect(emptyTarget.stderr).toContain("Expected a printer URI");
 });
 
 it("checks TCP syntax without connecting and sends no data with --connect", async () => {

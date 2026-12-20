@@ -12,7 +12,7 @@ import {
   readPrinterConfig,
   selectPrinter,
 } from "../../src/transports/config.js";
-import { sendToPrinter } from "../../src/transports/index.js";
+import { checkPrinter, sendToPrinter } from "../../src/transports/index.js";
 import { parsePrinterTarget } from "../../src/transports/target.js";
 import { fakePrinter, SAMPLE } from "./printer.js";
 
@@ -170,6 +170,18 @@ it("writes raw files and streams stdout without closing it", async () => {
   expect(await fs.readFile(path)).toEqual(bytes);
   expect(Buffer.concat(written)).toEqual(bytes);
   expect(stdout.writableEnded).toBe(false);
+});
+
+it("doctor accepts a new output file and flags a directory without writing", async () => {
+  const dir = await tempDirectory();
+  const file = join(dir, "slip.bin");
+  await expect(checkPrinter(pathToFileURL(file).href)).resolves.toContain(
+    "writable",
+  );
+  await expect(checkPrinter(pathToFileURL(dir).href)).rejects.toThrow(
+    "points to a directory",
+  );
+  await expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it.skipIf(process.platform !== "linux")(

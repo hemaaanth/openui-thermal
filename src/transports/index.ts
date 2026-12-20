@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { constants, createWriteStream } from "node:fs";
-import { access, open, readdir } from "node:fs/promises";
+import { access, open, readdir, stat } from "node:fs/promises";
 import { Socket } from "node:net";
 import { dirname } from "node:path";
 import { Readable, type Writable } from "node:stream";
@@ -161,12 +161,20 @@ export async function checkPrinter(
       }
       return "CUPS queue found.";
     case "file":
-    case "emulator":
-      await access(printer.path, constants.W_OK).catch((error) => {
-        if (error.code !== "ENOENT") throw error;
-        return access(dirname(printer.path), constants.W_OK);
-      });
+    case "emulator": {
+      const entry = await stat(printer.path).catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+        },
+      );
+      if (entry?.isDirectory())
+        throw new Error("The output path points to a directory.");
+      await access(
+        entry ? printer.path : dirname(printer.path),
+        constants.W_OK,
+      );
       return "Output path is writable.";
+    }
     case "stdout":
       return "Standard output target is available.";
   }
