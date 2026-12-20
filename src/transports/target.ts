@@ -38,8 +38,8 @@ export function parsePrinterTarget(target: string): PrinterTarget {
                 .replace(/\.$/, "")
                 .split(".")
                 .every((label) => dnsLabel.test(label));
-        if (validHost && port >= 1 && port <= 65535)
-          return { kind: "tcp", host, port };
+        if (!validHost) throw new Error(`Invalid TCP host: ${host}.`);
+        if (port >= 1 && port <= 65535) return { kind: "tcp", host, port };
       }
       throw new Error("Expected tcp://host:port with a port from 1 to 65535.");
     }
