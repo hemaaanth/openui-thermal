@@ -23,6 +23,14 @@ export function paperBudget(maxMm: number, maxCopies: number) {
     const remaining = maxMm - usedMm;
     const overPaperBudget = mm > remaining;
     if (overPaperBudget || usedCopies + copies > maxCopies) {
+      const paper = `Paper budget allows ${maxMm} mm per minute. ${remaining.toFixed(1)} mm left. This job needs ${mm.toFixed(1)} mm.`;
+      const jobs = `Rate limit is ${maxCopies} copies per minute. ${remaining.toFixed(1)} mm left.`;
+      if (mm > maxMm) {
+        return `${paper} This job can never fit. Shorten the slip or request fewer copies.`;
+      }
+      if (copies > maxCopies) {
+        return `${jobs} This job can never fit. Request fewer copies.`;
+      }
       let available = remaining;
       let availableCopies = maxCopies - usedCopies;
       let until = 0;
@@ -32,16 +40,9 @@ export function paperBudget(maxMm: number, maxCopies: number) {
         until = Math.ceil((reservation.time + WINDOW_MS - now) / 1000);
         if (available >= mm && availableCopies >= copies) break;
       }
-      if (!overPaperBudget) {
-        const jobs = `Rate limit is ${maxCopies} copies per minute. ${remaining.toFixed(1)} mm left.`;
-        return copies > maxCopies
-          ? `${jobs} Full job budget available in ${until} seconds. Request fewer copies.`
-          : `${jobs} Enough job slots free in ${until} seconds.`;
-      }
-      const requested = `Paper budget allows ${maxMm} mm per minute. ${remaining.toFixed(1)} mm left. This job needs ${mm.toFixed(1)} mm.`;
-      return mm > maxMm
-        ? `${requested} Full budget available in ${until} seconds. Request fewer copies or shorten the slip.`
-        : `${requested} Enough paper budget frees in ${until} seconds.`;
+      return overPaperBudget
+        ? `${paper} Enough paper budget frees in ${until} seconds.`
+        : `${jobs} Enough job slots free in ${until} seconds.`;
     }
     // Reserve synchronously before any transport can yield.
     reservations.push({ time: now, mm, copies });

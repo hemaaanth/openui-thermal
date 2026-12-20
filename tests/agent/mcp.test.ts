@@ -79,7 +79,7 @@ it("lists tools with a usable component reference and serves the same full guide
     readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: false,
-    openWorldHint: false,
+    openWorldHint: true,
   });
   expect(tools[1].annotations?.readOnlyHint).toBe(true);
 
@@ -131,7 +131,7 @@ it("returns a preview when no helper can print and reports invalid slips", async
   expect(png(result)).toEqual(Buffer.from((await renderSlip(SAMPLE)).png));
   const invalid = await print(client, { source: "invalid source" });
   expect(invalid.isError).toBe(true);
-  expect(status(invalid)).toMatch(/Line .*?, column .*?: error:/);
+  expect(status(invalid)).toMatch(/^Not printed: .* at line 1, column 1$/);
 });
 
 it("writes an emulator PNG only when the call is not a dry run", async () => {
@@ -168,7 +168,9 @@ it("rejects slips above the height cap and copies above three before sending", a
   });
   const tall = await print(client);
   expect(tall.isError).toBe(true);
-  expect(status(tall)).toContain("exceeds the limit of 1 mm");
+  expect(status(tall)).toMatch(
+    /^Not printed: Slip height .* exceeds the limit of 1 mm\.$/,
+  );
   expect(png(tall)).toEqual(
     Buffer.from((await renderSlip(SAMPLE, { maxHeightMm: 1 })).png),
   );
@@ -205,16 +207,20 @@ it("returns a preview and sends no bytes when a slip has errors, unknown compone
   const client = await connect(printer.uri);
   const specs = [
     { source: "invalid source", issue: "Expected root" },
-    { source: 'root = Card([Foo("x")])', issue: "Unknown component Foo" },
+    { source: 'root = Card([Foo("x")])', issue: "unknown component Foo" },
     { source: "root = Card([])", issue: "Slip has no visible ink" },
   ];
   for (const { source, issue } of specs) {
     const result = await print(client, { source });
     expect(result.isError).toBe(true);
-    expect(status(result)).toMatch(/Line \d+, column \d+:/);
+    expect(status(result)).toMatch(/^Not printed: .* at line \d+, column \d+$/);
     expect(status(result)).toContain(issue);
     expect(png(result)).toEqual(Buffer.from((await renderSlip(source)).png));
   }
+  const unknown = await print(client, { source: 'root = Card([Foo("x")])' });
+  expect(status(unknown)).toBe(
+    "Not printed: unknown component Foo at line 1, column 14",
+  );
   expect(printer.connections).toBe(0);
   expect(printer.jobs).toEqual([]);
 });
@@ -231,7 +237,10 @@ it("refuses three copies of a 150-item slip within the per-slip limit", async ()
   const rejected = await print(client, { source, copies: 3 });
   expect(rejected.isError).toBe(true);
   expect(status(rejected)).toContain("1500.0 mm left");
-  expect(status(rejected)).toContain("Full budget available in 0 seconds");
+  expect(status(rejected)).toContain(
+    "This job can never fit. Shorten the slip or request fewer copies.",
+  );
+  expect(status(rejected)).not.toContain("seconds");
   expect(printer.connections).toBe(0);
   expect(printer.jobs).toEqual([]);
 });
@@ -286,6 +295,12 @@ it("counts down until enough millimetres expire in the rolling window", () => {
     "Enough paper budget frees in 50 seconds",
   );
   expect(reserve(10, 1, 60_000)).toBeUndefined();
+});
+
+it("does not offer a wait time for a job that exceeds the entire copy limit", () => {
+  const error = paperBudget(20, 1)(2, 2, 0);
+  expect(error).toContain("This job can never fit. Request fewer copies.");
+  expect(error).not.toContain("seconds");
 });
 
 it("rejects a zero-length ESC/POS job even when the bitmap has ink", async () => {

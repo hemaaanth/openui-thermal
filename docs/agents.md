@@ -10,9 +10,57 @@ openui-thermal --help
 DO_NOT_TRACK=1 npx github:hemaaanth/openui-thermal --help
 ```
 
-Both commands passed with `#unit-2-agent-interface` appended to the GitHub spec on Node 20.20.2 and 22.24.0 with npm 10.9.9.
+Both commands passed on `main` at `3afbf12` with Node 20.20.2 and 22.24.0 and npm 10.9.9.
+Keep `openui-thermal` on the MCP client's PATH.
 
-For the absolute paths used in the examples below, install from a checkout.
+## Claude Code
+
+[Claude Code MCP docs](https://code.claude.com/docs/en/mcp)
+
+```sh
+claude mcp add thermal -- openui-thermal mcp
+```
+
+## Codex
+
+Add to `~/.codex/config.toml`. [Codex MCP docs](https://developers.openai.com/codex/mcp)
+
+```toml
+[mcp_servers.thermal]
+command = "openui-thermal"
+args = ["mcp"]
+```
+
+## Cursor
+
+Add to `.cursor/mcp.json` in a project or `~/.cursor/mcp.json` for your account. [Cursor MCP docs](https://cursor.com/guides/coding-agent-mcp)
+
+```json
+{
+  "mcpServers": {
+    "thermal": {
+      "command": "openui-thermal",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+## Other stdio clients
+
+```json
+{
+  "transport": "stdio",
+  "command": "openui-thermal",
+  "args": ["mcp"]
+}
+```
+
+For OpenClaw, choose **Stdio** in **Settings → MCP** and enter the command and arguments. [OpenClaw MCP docs](https://docs.openclaw.ai/tools/mcp)
+
+For BB, configure the underlying Codex or Claude Code client on the machine that will print. BB's shared MCP connections accept HTTP servers.
+
+## From a checkout
 
 ```sh
 git clone https://github.com/hemaaanth/openui-thermal.git
@@ -21,7 +69,7 @@ DO_NOT_TRACK=1 npm ci
 node dist/cli/index.js --help
 ```
 
-npm builds the CLI during install. Use the absolute path to `dist/cli/index.js` in your client config. This setup was tested from a fresh clone of `unit-2-agent-interface` with `npm ci`. The package check ran `npm pack`, installed `openui-thermal-0.1.0.tgz` into a temporary npm prefix, and launched its `openui-thermal mcp` with Codex. See the [Codex transcript and PNG](proof/unit-2/README.md).
+Use `node` as the MCP command, with the absolute path to the checkout's `dist/cli/index.js` and `mcp` as arguments.
 
 ## Choose a printer
 
@@ -49,56 +97,6 @@ The CLI uses `--printer` first, then `OPENUI_THERMAL_PRINTER`, then this file. S
 Raw TCP confirms that the client sent bytes. It gives no confirmation that the printer printed the slip.
 `OPENUI_THERMAL_MAX_HEIGHT_MM` sets the maximum slip height for the CLI and MCP.
 
-## Claude Code
-
-Run this from the repository directory. Claude Code may ask you to approve the project server on startup. [Claude Code MCP docs](https://code.claude.com/docs/en/mcp)
-
-```sh
-claude mcp add --scope project --transport stdio thermal --env DO_NOT_TRACK=1 -- node "$PWD/dist/cli/index.js" mcp
-```
-
-## Codex
-
-Add to `~/.codex/config.toml`. Replace the path with the one from your checkout. [Codex MCP docs](https://developers.openai.com/codex/mcp)
-
-```toml
-[mcp_servers.thermal]
-command = "node"
-args = ["/path/to/openui-thermal/dist/cli/index.js", "mcp"]
-env = { DO_NOT_TRACK = "1" }
-```
-
-## Cursor
-
-Add to `.cursor/mcp.json` in a project or `~/.cursor/mcp.json` for your account. [Cursor MCP docs](https://cursor.com/guides/coding-agent-mcp)
-
-```json
-{
-  "mcpServers": {
-    "thermal": {
-      "command": "node",
-      "args": ["/path/to/openui-thermal/dist/cli/index.js", "mcp"],
-      "env": { "DO_NOT_TRACK": "1" }
-    }
-  }
-}
-```
-
-## Other stdio clients
-
-```json
-{
-  "transport": "stdio",
-  "command": "node",
-  "args": ["/path/to/openui-thermal/dist/cli/index.js", "mcp"],
-  "env": { "DO_NOT_TRACK": "1" }
-}
-```
-
-For OpenClaw, choose **Stdio** in **Settings → MCP** and enter the command and arguments. [OpenClaw MCP docs](https://docs.openclaw.ai/tools/mcp)
-
-For BB, configure the underlying Codex or Claude Code client on the machine that will print. BB's shared MCP connections accept HTTP servers.
-
 The `get_print_guide` tool and `openui-thermal://guide` resource return the full guide. `print_openui` returns a PNG and reports the target and slip length. Render errors include any line and column reported by the renderer. A print request with errors, unknown components, or no printable content returns a preview without sending bytes.
 
 The server caps copies at three per call. It defaults to 600 mm per slip, ten print jobs in a rolling 60 seconds, and 1500 mm of paper in the same window. Each copy counts as one job and uses its full slip height. Limits apply per server process. The operator can set `OPENUI_THERMAL_MAX_HEIGHT_MM`, `OPENUI_THERMAL_PRINTS_PER_MINUTE`, and `OPENUI_THERMAL_MAX_MM_PER_MIN` in the server environment.
@@ -109,14 +107,14 @@ The MCP caller controls only `source`, `width`, `dry_run`, and `copies`. The ope
 
 ## Cron
 
-Use absolute paths to Node and the CLI. The example reads an existing OpenUI Lang file and writes an emulator PNG every morning.
+Use the absolute path returned by `command -v openui-thermal`. The example reads an existing OpenUI Lang file and writes an emulator PNG every morning.
 
 ```cron
-15 7 * * * DO_NOT_TRACK=1 /usr/local/bin/node /path/to/openui-thermal/dist/cli/index.js print "$HOME/morning.oui" --printer "emulator://$HOME/morning.png"
+15 7 * * * DO_NOT_TRACK=1 /usr/local/bin/openui-thermal print "$HOME/morning.oui" --printer "emulator://$HOME/morning.png"
 ```
 
 Use `openui-thermal prompt --width 58` to get the guide for a custom agent or job. CLI exit codes are 0 for success, 1 for slip errors, and 2 for command or transport failures.
 
 ## Verification
 
-TCP was tested on loopback with real sockets and a byte-for-byte bitmap round trip. The MCP SDK client and the real Codex CLI used stdio. Linux USB device access and CUPS `lp` submissions used stubs only. No physical printer was used.
+TCP was tested on loopback with real sockets and a byte-for-byte bitmap round trip. The MCP SDK client and the real Codex CLI used stdio. See the [Codex transcript and PNG](proof/unit-2/README.md). Linux USB device access and CUPS `lp` submissions used stubs only. No physical printer was used.

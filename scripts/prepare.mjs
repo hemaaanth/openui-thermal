@@ -10,31 +10,38 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const npm = process.env.npm_execpath;
 process.env.DO_NOT_TRACK = "1";
-
-function runNpm(args) {
-  execFileSync(
-    process.execPath,
-    [npm, "--global=false", "--prefix", root, ...args],
-    { stdio: "inherit" },
-  );
-}
 
 // A global Git install can run prepare without dependencies in its temporary checkout.
 if (
   !existsSync(new URL("../node_modules/typescript/lib/tsc.js", import.meta.url))
 ) {
-  runNpm([
-    "ci",
-    "--include=dev",
-    "--ignore-scripts",
-    "--no-audit",
-    "--no-fund",
-  ]);
+  const npm = process.env.npm_execpath;
+  if (!process.env._PACOTE_NO_PREPARE_ || !npm) {
+    console.error("Run npm ci first");
+    process.exit(1);
+  }
+  execFileSync(
+    process.execPath,
+    [
+      npm,
+      "--global=false",
+      "--prefix",
+      root,
+      "ci",
+      "--include=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+    ],
+    { cwd: root, stdio: "inherit" },
+  );
 }
 
-runNpm(["run", "build"]);
+execFileSync(process.execPath, [join(root, "scripts", "build.mjs")], {
+  cwd: root,
+  stdio: "inherit",
+});
 
 // npm 10's nested global install links its checkout into the final prefix
 // (npm/cli#8440). The bundled QR dependency makes npm extract this package

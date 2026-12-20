@@ -9,8 +9,9 @@ import {
   DEFAULT_MAX_HEIGHT_MM,
   getSystemPrompt,
   renderSlip,
+  type SlipIssue,
 } from "../index.js";
-import { formatIssue, printIssues } from "../cli/format.js";
+import { printIssues } from "../cli/format.js";
 import {
   readPrinterConfig,
   readPrinterLimit,
@@ -62,6 +63,16 @@ function failure(text: string, png?: Uint8Array): CallToolResult {
   };
 }
 
+function describeIssue(issue: SlipIssue, blocked: boolean): string {
+  const prefix = blocked ? "Not printed" : issue.severity;
+  const message = blocked
+    ? issue.message.replace(/^Unknown component /, "unknown component ")
+    : issue.message;
+  if (issue.line === undefined) return `${prefix}: ${message}`;
+  const column = issue.column === undefined ? "" : `, column ${issue.column}`;
+  return `${prefix}: ${message.replace(/\.$/, "")} at line ${issue.line}${column}`;
+}
+
 export async function startMcp(): Promise<void> {
   const config = await readPrinterConfig();
   const target = selectPrinter(undefined, config);
@@ -91,7 +102,7 @@ export async function startMcp(): Promise<void> {
         readOnlyHint: false,
         destructiveHint: false,
         idempotentHint: false,
-        openWorldHint: false,
+        openWorldHint: true,
       },
       inputSchema: z.object({
         source: z.string().describe("OpenUI Lang source program"),
@@ -117,16 +128,12 @@ export async function startMcp(): Promise<void> {
         width: width ?? config.width,
         maxHeightMm,
       });
-      const issues = result.issues.map(formatIssue);
       const blockingIssues = dry_run ? [] : printIssues(result);
+      const issues = [...new Set([...result.issues, ...blockingIssues])].map(
+        (issue) => describeIssue(issue, blockingIssues.includes(issue)),
+      );
       if (!result.ok || blockingIssues.length > 0) {
-        const extra = blockingIssues.filter(
-          (issue) => !result.issues.includes(issue),
-        );
-        return failure(
-          [...issues, ...extra.map(formatIssue)].join("\n"),
-          result.png,
-        );
+        return failure(issues.join("\n"), result.png);
       }
       const length = `${result.heightMm.toFixed(1)} mm`;
       let status: string;
