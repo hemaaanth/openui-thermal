@@ -1,6 +1,6 @@
 root = Card([top, flight, big, Divider(), times, walk, Divider(), qr])
 top = Row([Badge("GATE CHANGE"), Text("Live 14:05")])
-flight = Heading("XA 482  SFO to BOS")
+flight = Heading("XA 482 to BOS")
 big = Stats([Stat("New gate", "C22", "was B14"), Stat("Boards", "14:40", "+25 min")])
 times = KeyValue([["Departs", "15:15, was 14:50"], ["Seat", "21C, aisle"], ["Bags", "1 checked"], ["Terminal", "3"]])
 walk = Callout("warning", "Walk 12 minutes to C22", "Take the AirTrain from B. It runs every 2 minutes.")
