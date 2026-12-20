@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import {
@@ -125,6 +125,18 @@ it("writes an emulator PNG only when the call is not a dry run", async () => {
   const result = await print(client);
   expect(status(result)).toContain("Emulator target");
   expect(await readFile(file)).toEqual(png(result));
+});
+
+it("saves every requested raw file copy in order", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "openui-mcp-raw-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "slip.bin");
+  const client = await connect(pathToFileURL(file).href);
+  const result = await print(client, { copies: 3 });
+  const bytes = (await renderSlip(SAMPLE)).escpos;
+  expect(result.isError).toBeFalsy();
+  expect(status(result)).toContain("Saved 3 copies");
+  expect(await readFile(file)).toEqual(Buffer.concat([bytes, bytes, bytes]));
 });
 
 it("rejects slips above the height cap and copies above three before sending", async () => {

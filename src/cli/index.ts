@@ -133,7 +133,7 @@ async function run(): Promise<number> {
   const target = selectPrinter(values.printer, config);
   if (command === "printers") {
     console.log(
-      target
+      target !== undefined
         ? `Configured target: ${target}`
         : "No printer configured. Print will save an emulator PNG.",
     );
@@ -151,7 +151,7 @@ async function run(): Promise<number> {
   }
   if (command === "doctor") {
     console.log(
-      target
+      target !== undefined
         ? `${target} — ${await checkPrinter(target, values.connect)}`
         : "No printer configured. Print will save an emulator PNG.",
     );
@@ -186,7 +186,7 @@ async function run(): Promise<number> {
     console.error(`Preview only (${length}). Saved PNG to ${out}.`);
     return 0;
   }
-  if (!target) {
+  if (target === undefined) {
     await writeFile(out, bitmapToPng(decodeEscpos(result.escpos).bitmap));
     console.error(
       `No printer configured. Saved emulator PNG to ${out} (${length}).`,
