@@ -17,7 +17,12 @@ beforeEach(async () => {
   onTestFinished(() => rm(temp, { recursive: true, force: true }));
 });
 
-async function run(args: string[], input?: string, printer = "") {
+async function run(
+  args: string[],
+  input?: string,
+  printer = "",
+  limits: Record<string, string> = {},
+) {
   const child = spawn(process.execPath, ["--import", tsx, cli, ...args], {
     cwd: temp,
     env: {
@@ -25,6 +30,7 @@ async function run(args: string[], input?: string, printer = "") {
       HOME: temp,
       USERPROFILE: temp,
       OPENUI_THERMAL_PRINTER: printer,
+      ...limits,
       DO_NOT_TRACK: "1",
     },
     stdio: "pipe",
@@ -151,6 +157,17 @@ it("uses an explicit printer even when the current config file is broken", async
   expect((await run(["print", "-"], SAMPLE)).stderr).toContain(
     "Cannot read printer config",
   );
+});
+
+it("applies the operator's slip height limit before sending", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const limited = await run(["print", "-"], SAMPLE, printer.uri, {
+    OPENUI_THERMAL_MAX_HEIGHT_MM: "1",
+  });
+  expect(limited.code).toBe(1);
+  expect(limited.stderr).toContain("exceeds the limit of 1 mm");
+  expect(printer.connections).toBe(0);
 });
 
 it("exits 2 on transport errors and bad options", async () => {

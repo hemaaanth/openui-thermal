@@ -6,11 +6,16 @@ import { z } from "zod";
 import {
   bitmapToPng,
   decodeEscpos,
+  DEFAULT_MAX_HEIGHT_MM,
   getSystemPrompt,
   renderSlip,
 } from "../index.js";
 import { formatIssue, printIssues } from "../cli/format.js";
-import { readPrinterConfig, selectPrinter } from "../transports/config.js";
+import {
+  readPrinterConfig,
+  readPrinterLimit,
+  selectPrinter,
+} from "../transports/config.js";
 import { sendToPrinter } from "../transports/index.js";
 import { parsePrinterTarget } from "../transports/target.js";
 import { paperBudget } from "./paper-budget.js";
@@ -18,16 +23,6 @@ import { paperBudget } from "./paper-budget.js";
 const MAX_COPIES = 3;
 const IMAGE_GUIDANCE =
   "Images are skipped over MCP. Image components render their alternative text.";
-
-function limit(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (raw === undefined) return fallback;
-  const value = Number(raw);
-  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < 1) {
-    throw new Error(`${name} must be a positive integer.`);
-  }
-  return value;
-}
 
 function toolDescription(guide: string): string {
   const sections = guide.split("\n## ");
@@ -70,10 +65,16 @@ function failure(text: string, png?: Uint8Array): CallToolResult {
 export async function startMcp(): Promise<void> {
   const config = await readPrinterConfig();
   const target = selectPrinter(undefined, config);
-  const maxHeight = limit("OPENUI_THERMAL_MAX_HEIGHT_MM", 600);
-  const printsPerMinute = limit("OPENUI_THERMAL_PRINTS_PER_MINUTE", 10);
+  const maxHeightMm = readPrinterLimit(
+    "OPENUI_THERMAL_MAX_HEIGHT_MM",
+    DEFAULT_MAX_HEIGHT_MM,
+  );
+  const printsPerMinute = readPrinterLimit(
+    "OPENUI_THERMAL_PRINTS_PER_MINUTE",
+    10,
+  );
   const reserve = paperBudget(
-    limit("OPENUI_THERMAL_MAX_MM_PER_MIN", 1500),
+    readPrinterLimit("OPENUI_THERMAL_MAX_MM_PER_MIN", 1500),
     printsPerMinute,
   );
   const guide = `Supported paper widths: 58 mm and 80 mm.\n${IMAGE_GUIDANCE}\n\n${getSystemPrompt({ width: config.width })}`;
@@ -112,7 +113,10 @@ export async function startMcp(): Promise<void> {
       }),
     },
     async ({ source, width, dry_run, copies = 1 }): Promise<CallToolResult> => {
-      const result = await renderSlip(source, { width: width ?? config.width });
+      const result = await renderSlip(source, {
+        width: width ?? config.width,
+        maxHeightMm,
+      });
       const issues = result.issues.map(formatIssue);
       const blockingIssues = dry_run ? [] : printIssues(result);
       if (!result.ok || blockingIssues.length > 0) {
@@ -125,12 +129,6 @@ export async function startMcp(): Promise<void> {
         );
       }
       const length = `${result.heightMm.toFixed(1)} mm`;
-      if (result.heightMm > maxHeight) {
-        return failure(
-          `Slip is ${length}. Maximum slip height is ${maxHeight} mm. Shorten the slip and retry.`,
-        );
-      }
-
       let status: string;
       let png = result.png;
       let sent = 0;

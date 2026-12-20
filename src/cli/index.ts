@@ -5,12 +5,14 @@ import { parseArgs } from "node:util";
 import {
   bitmapToPng,
   decodeEscpos,
+  DEFAULT_MAX_HEIGHT_MM,
   getSystemPrompt,
   renderSlip,
   type PaperWidth,
 } from "../index.js";
 import {
   readPrinterConfig,
+  readPrinterLimit,
   selectPrinter,
   type PrinterConfig,
 } from "../transports/config.js";
@@ -179,7 +181,16 @@ async function run(): Promise<number> {
   const file = positionals[0];
   const source =
     file === "-" ? await text(process.stdin) : await readFile(file, "utf8");
-  const result = await renderSlip(source, { width, cut, feedLines });
+  const maxHeightMm = readPrinterLimit(
+    "OPENUI_THERMAL_MAX_HEIGHT_MM",
+    DEFAULT_MAX_HEIGHT_MM,
+  );
+  const result = await renderSlip(source, {
+    width,
+    cut,
+    feedLines,
+    maxHeightMm,
+  });
   const previewOnly = command === "preview" || values["dry-run"];
   const blockingIssues = previewOnly ? [] : printIssues(result);
   for (const issue of result.issues) console.error(formatIssue(issue));

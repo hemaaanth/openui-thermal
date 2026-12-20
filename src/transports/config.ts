@@ -43,3 +43,13 @@ export function selectPrinter(
 ): string | undefined {
   return explicit ?? (env.OPENUI_THERMAL_PRINTER || config.printer);
 }
+
+export function readPrinterLimit(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer.`);
+  }
+  return value;
+}
