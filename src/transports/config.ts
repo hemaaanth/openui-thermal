@@ -17,7 +17,10 @@ export async function readPrinterConfig(
       throw new Error("Expected a JSON object.");
     }
     const { printer, width } = config;
-    if (printer !== undefined && (typeof printer !== "string" || !printer.trim())) {
+    if (
+      printer !== undefined &&
+      (typeof printer !== "string" || !printer.trim())
+    ) {
       throw new Error("printer must be a URI string.");
     }
     if (width !== undefined && width !== 58 && width !== 80) {
@@ -26,7 +29,10 @@ export async function readPrinterConfig(
     return { printer, width };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new Error(`Cannot read printer config ${path}: ${(error as Error).message}`, { cause: error });
+    throw new Error(
+      `Cannot read printer config ${path}: ${(error as Error).message}`,
+      { cause: error },
+    );
   }
 }
 

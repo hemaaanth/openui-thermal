@@ -12,7 +12,7 @@
     }
   },
   "bin": {
-    "openui-thermal": "dist/cli.js"
+    "openui-thermal": "dist/cli/index.js"
   },
   "files": [
     "dist",
@@ -20,10 +20,11 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "DO_NOT_TRACK=1 tsc",
+    "build": "node -e \"process.env.DO_NOT_TRACK='1'; require('typescript/lib/tsc')\"",
     "test": "DO_NOT_TRACK=1 vitest run",
     "check:browser": "DO_NOT_TRACK=1 node scripts/check-browser.mjs",
-    "render:examples": "DO_NOT_TRACK=1 tsx scripts/render-examples.ts"
+    "render:examples": "DO_NOT_TRACK=1 tsx scripts/render-examples.ts",
+    "prepare": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -43,5 +44,8 @@
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^4.1.0"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }
