@@ -19,7 +19,8 @@ export async function renderSlip(
   const width = options?.width === 58 ? 58 : 80,
     dots = PAPER[width].dots;
   const issues: SlipIssue[] = [];
-  const end = performance.now() + (options?.timeoutMs ?? 2000);
+  const timeout = options?.timeoutMs ?? 2000;
+  const end = performance.now() + (Number.isFinite(timeout) ? timeout : 2000);
   const check = () => {
     if (performance.now() >= end) throw Error("Render timed out");
   };
@@ -58,7 +59,15 @@ export async function renderSlip(
       bitmap,
       heightMm: 1 / 8,
       png: bitmapToPng(bitmap),
-      escpos: encodeEscpos(bitmap),
+      escpos: encodeEscpos(bitmap, {
+        cut: options?.cut ?? "full",
+        feedLines:
+          Number.isInteger(options?.feedLines) &&
+          options.feedLines! >= 0 &&
+          options.feedLines! <= 255
+            ? options.feedLines
+            : 7,
+      }),
     };
   }
 }

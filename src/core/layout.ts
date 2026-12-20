@@ -6,6 +6,9 @@ import { body, bold, small, large } from "./fonts.js";
 import { Paper, printable, wrap } from "./paper.js";
 import type { RenderOptions, SlipIssue } from "./types.js";
 
+const gaps = new Map(
+  Object.entries({ none: 0, xs: 4, s: 8, m: 12, l: 16, xl: 24, "2xl": 32 }),
+);
 const array = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : [];
 function fields(value: unknown): Record<string, unknown> {
@@ -34,13 +37,7 @@ export class Layout {
       case "Stack":
       case "Card": {
         const items = array(a.children ?? a.items).filter((v) => v != null);
-        const gap =
-          (
-            { none: 0, xs: 4, s: 8, m: 12, l: 16, xl: 24, "2xl": 32 } as Record<
-              string,
-              number
-            >
-          )[String(a.gap)] ?? 12;
+        const gap = gaps.get(String(a.gap)) ?? 12;
         const row =
           node.typeName === "Row" ||
           node.typeName === "Stats" ||
@@ -127,7 +124,18 @@ export class Layout {
         return y;
       }
       case "Badge": {
-        for (const line of wrap(a.text, Math.floor((w - 28) / 12))) {
+        const prefix =
+          a.tone === "critical" || a.tone === "error"
+            ? "!! "
+            : a.tone === "warning"
+              ? "! "
+              : a.tone === "success"
+                ? "OK "
+                : "";
+        for (const line of wrap(
+          prefix + printable(a.text),
+          Math.floor((w - 28) / 12),
+        )) {
           const width = line.length * 12 + 28;
           for (let j = 0; j < 34; j++) {
             const inset = Math.round(17 - Math.sqrt(17 ** 2 - (j - 16.5) ** 2));
@@ -173,8 +181,10 @@ export class Layout {
       case "Table":
         return table(p, x, y, w, array(a.columns), array(a.rows));
       case "QR":
+        if (this.options.partial && !a.data) return y;
         return qr(p, x, y, w, String(a.data ?? ""), a.caption);
       case "Image": {
+        if (this.options.partial && node.partial) return y;
         const bottom = await image(
           p,
           x,

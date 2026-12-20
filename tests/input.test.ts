@@ -129,7 +129,9 @@ it("never rejects arbitrary text or hostile OpenUI fragments", async () => {
       fc.constantFrom(58 as const, 80 as const),
       fc.boolean(),
       async (s, width, partial) => {
-        const r = await renderSlip(s, { width, partial });
+        const start = performance.now();
+        const r = await renderSlip(s, { width, partial, timeoutMs: 100 });
+        expect(performance.now() - start).toBeLessThan(500);
         expect(r.bitmap.width).toBe(PAPER[width].dots);
         expect(r.bitmap.data.length).toBe(
           (r.bitmap.width * r.bitmap.height) / 8,
@@ -185,4 +187,30 @@ it("emits exactly the requested feed and cut and rejects truncated commands", ()
     scaled.data[8],
     scaled.data.at(-4),
   ]).toEqual([0, 0, 255, 0]);
+});
+
+it("preserves text while a QR payload is still empty", async () => {
+  const r = await renderSlip('root = Card([Text("prefix"), QR("', {
+    partial: true,
+  });
+  expect(r.ok).toBe(true);
+  expect(r.bitmap.data.some(Boolean)).toBe(true);
+});
+it("ignores prose on the same line after a complete slip", async () => {
+  const r = await renderSlip(
+    'Here is your slip: root = Text("ok") Hope it\'s useful!',
+  );
+  expect(r.bitmap).toEqual((await renderSlip('root = Text("ok")')).bitmap);
+});
+it("does not add a cut to failed jobs when cuts are disabled", async () => {
+  const r = await renderSlip("root = Text(", { cut: "none", feedLines: 0 });
+  expect(r.ok).toBe(false);
+  expect(decodeEscpos(r.escpos).events).toEqual([{ type: "init" }]);
+});
+it("evaluates a built-in function on a forward reference with OpenUI", async () => {
+  const r = await renderSlip(
+    'root = Text("Jobs: " + @Count(items))\nitems = ["a","b"]',
+  );
+  expect(r.issues).toEqual([]);
+  expect(r.bitmap).toEqual((await renderSlip('root = Text("Jobs: 2")')).bitmap);
 });

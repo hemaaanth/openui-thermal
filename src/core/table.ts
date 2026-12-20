@@ -12,6 +12,8 @@ export function table(
   rows: unknown[],
 ) {
   if (!columns.length) return y;
+  if (columns.length > 64 || columns.length * rows.length > 16384)
+    throw Error("Table exceeds the slip limit");
   const cols = columns.map((col, i) => {
     const props = isElementNode(col) ? col.props : null;
     const values = (

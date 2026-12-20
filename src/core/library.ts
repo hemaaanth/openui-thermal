@@ -132,7 +132,7 @@ export function getSystemPrompt({ width = 80 }: { width?: PaperWidth } = {}) {
   return generateSystemPrompt({
     library: thermalLibrary.toSpec(),
     promptOptions: {
-      preamble: `Write a concise printed slip on ${width}mm paper. Body lines hold ${PAPER[width].cols} characters. Use short labels and plain text.`,
+      preamble: `Write a concise printed slip on ${width}mm paper. Body lines hold ${PAPER[width].cols} characters. Headings hold ${PAPER[width].cols / 2} characters per line. Use short labels and plain text.`,
       examples: [
         'root = Card([Heading("Today"), Checklist("tasks", [{label: "Buy milk", checked: false}])])',
       ],

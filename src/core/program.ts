@@ -77,6 +77,16 @@ function extract(source: string, partial: boolean) {
       if (stack.length > 48) fail("Too many nested expressions", i);
     } else if (")]}".includes(c)) {
       if (stack.pop() !== c) fail("Unexpected " + c, i);
+      // Ignore a same-line prose suffix on the last complete component.
+      if (
+        !stack.length &&
+        i >= lastStatement &&
+        c === ")" &&
+        /^[ \t]+[a-zA-Z]/.test(text.slice(i + 1))
+      ) {
+        until = i + 1;
+        break;
+      }
     } else if (!stack.length && c === "\n") {
       if (
         i > lastStatement &&
