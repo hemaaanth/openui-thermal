@@ -1,5 +1,10 @@
 import { body, bold, large } from "./fonts.js";
-import type { Bitmap1 } from "./types.js";
+import {
+  DOTS_PER_MM,
+  HARD_MAX_HEIGHT_MM,
+  MAX_HEIGHT_ROWS,
+  type Bitmap1,
+} from "./types.js";
 
 export function printable(value: unknown) {
   return Array.from(
@@ -39,7 +44,10 @@ export class Paper {
   }
   reserve(height: number) {
     this.check();
-    if (height > 16384) throw Error("Slip exceeds 16384 rows");
+    if (height > MAX_HEIGHT_ROWS)
+      throw Error(
+        `Slip needs at least ${height / DOTS_PER_MM} mm, exceeding the hard limit of ${HARD_MAX_HEIGHT_MM} mm (${MAX_HEIGHT_ROWS} rows).`,
+      );
     if ((height * this.width) / 8 > this.data.length) {
       const expanded = new Uint8Array(
         Math.max(this.data.length * 2, (height * this.width) / 8),

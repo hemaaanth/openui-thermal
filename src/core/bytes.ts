@@ -24,38 +24,46 @@ function strideOf(b: Bitmap1) {
   return stride;
 }
 
+type JobOptions = Pick<RenderOptions, "cut" | "feedLines"> & {
+  bandRows?: number;
+};
+
 export function encodeEscpos(
   bitmap: Bitmap1,
-  {
-    cut = "full",
-    feedLines = 7,
-    bandRows = 128,
-  }: Pick<RenderOptions, "cut" | "feedLines"> & { bandRows?: number } = {},
+  options: JobOptions = {},
 ): Uint8Array {
-  const stride = strideOf(bitmap);
-  if (bitmap.width % 8 || stride > 65535)
-    throw Error("ESC/POS requires whole bytes per row");
-  if (
-    !Number.isInteger(bandRows) ||
-    bandRows < 1 ||
-    bandRows > 65535 ||
-    !Number.isInteger(feedLines) ||
-    feedLines < 0 ||
-    feedLines > 255
-  )
-    throw Error("Invalid band height or feed count");
-  const parts: Uint8Array[] = [Uint8Array.of(27, 64)];
-  for (let y = 0; y < bitmap.height; y += bandRows) {
-    const n = Math.min(bitmap.height - y, bandRows);
-    parts.push(
-      Uint8Array.of(29, 118, 48, 0, stride, stride >> 8, n, n >> 8),
-      bitmap.data.subarray(y * stride, (y + n) * stride),
-    );
-  }
-  if (feedLines) parts.push(Uint8Array.of(27, 100, feedLines));
-  if (cut !== "none")
-    parts.push(Uint8Array.of(29, 86, cut === "partial" ? 1 : 0));
-  return join(parts);
+  return prepareEscpos(options)(bitmap);
+}
+
+// Capture the job settings before rendering can yield to an image loader.
+export function prepareEscpos({
+  cut = "full",
+  feedLines = 7,
+  bandRows = 128,
+}: JobOptions) {
+  if (cut !== "full" && cut !== "partial" && cut !== "none")
+    throw Error("cut must be full, partial or none");
+  if (!Number.isInteger(feedLines) || feedLines < 0 || feedLines > 255)
+    throw Error("feedLines must be an integer from 0 to 255");
+  if (!Number.isInteger(bandRows) || bandRows < 1 || bandRows > 65535)
+    throw Error("bandRows must be an integer from 1 to 65535");
+  return (bitmap: Bitmap1): Uint8Array => {
+    const stride = strideOf(bitmap);
+    if (bitmap.width % 8 || stride > 65535)
+      throw Error("ESC/POS requires whole bytes per row");
+    const parts: Uint8Array[] = [Uint8Array.of(27, 64)];
+    for (let y = 0; y < bitmap.height; y += bandRows) {
+      const n = Math.min(bitmap.height - y, bandRows);
+      parts.push(
+        Uint8Array.of(29, 118, 48, 0, stride, stride >> 8, n, n >> 8),
+        bitmap.data.subarray(y * stride, (y + n) * stride),
+      );
+    }
+    if (feedLines) parts.push(Uint8Array.of(27, 100, feedLines));
+    if (cut !== "none")
+      parts.push(Uint8Array.of(29, 86, cut === "partial" ? 1 : 0));
+    return join(parts);
+  };
 }
 
 type PrinterEvent = { type: string; [k: string]: unknown };

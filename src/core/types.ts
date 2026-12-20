@@ -1,3 +1,10 @@
+export const DOTS_PER_MM = 8;
+export const WARN_HEIGHT_MM = 300;
+export const DEFAULT_MAX_HEIGHT_MM = 600;
+export const MAX_HEIGHT_ROWS = 16384;
+export const HARD_MAX_HEIGHT_MM = MAX_HEIGHT_ROWS / DOTS_PER_MM;
+export const DEFAULT_TIMEOUT_MS = 2000;
+
 export type PaperWidth = 58 | 80;
 export const PAPER: Record<
   PaperWidth,
@@ -25,7 +32,10 @@ export interface RenderOptions {
   feedLines?: number;
   dither?: "floyd-steinberg" | "ordered" | "threshold";
   partial?: boolean;
+  /** Non-positive or non-finite values use DEFAULT_TIMEOUT_MS. */
   timeoutMs?: number;
+  /** Printable raster height, excluding feed. Defaults to 600 mm. */
+  maxHeightMm?: number;
   loadImage?: (
     src: string,
   ) => Promise<{ width: number; height: number; gray: Uint8Array } | null>;
@@ -36,6 +46,7 @@ export interface RenderResult {
   width: PaperWidth;
   bitmap: Bitmap1;
   heightMm: number;
+  /** Empty whenever ok is false. */
   escpos: Uint8Array;
   png: Uint8Array;
 }

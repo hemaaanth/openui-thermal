@@ -137,6 +137,7 @@ it("never rejects arbitrary text or hostile OpenUI fragments", async () => {
           (r.bitmap.width * r.bitmap.height) / 8,
         );
         expect(r.ok).toBe(!r.issues.some((i) => i.severity === "error"));
+        if (!r.ok) expect(r.escpos.byteLength).toBe(0);
       },
     ),
     { numRuns: 250 },
@@ -202,10 +203,10 @@ it("ignores prose on the same line after a complete slip", async () => {
   );
   expect(r.bitmap).toEqual((await renderSlip('root = Text("ok")')).bitmap);
 });
-it("does not add a cut to failed jobs when cuts are disabled", async () => {
+it("returns no job on a syntax error, even with feed and cut disabled", async () => {
   const r = await renderSlip("root = Text(", { cut: "none", feedLines: 0 });
   expect(r.ok).toBe(false);
-  expect(decodeEscpos(r.escpos).events).toEqual([{ type: "init" }]);
+  expect(r.escpos).toEqual(new Uint8Array(0));
 });
 it("evaluates a built-in function on a forward reference with OpenUI", async () => {
   const r = await renderSlip(
