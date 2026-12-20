@@ -68,6 +68,22 @@ export class Paper {
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) this.dot(x + i, y + j, black);
   }
+  frame(x: number, y: number, w: number, h: number, t = 2) {
+    this.fill(x, y, w, t);
+    this.fill(x, y + h - t, w, t);
+    this.fill(x, y, t, h);
+    this.fill(x + w - t, y, t, h);
+  }
+  line(x: number, y: number, x2: number, y2: number, t = 2) {
+    const n = Math.max(Math.abs(x2 - x), Math.abs(y2 - y), 1);
+    for (let i = 0; i <= n; i++)
+      this.fill(
+        Math.round(x + ((x2 - x) * i) / n),
+        Math.round(y + ((y2 - y) * i) / n),
+        t,
+        t,
+      );
+  }
   text(
     value: unknown,
     x: number,

@@ -1,0 +1,2 @@
+root = Card([Heading("Opening shift"), Text("MON 07 SEP   /   SOUTH KITCHEN", "muted"), Divider("BEFORE SERVICE", "double"), prep, Divider("HANDOFF"), Checklist(["Label the chilled trays", "Leave keys with the next shift"]), Divider("dashed"), Text("Signed __________________")])
+prep = Checklist("open", [{label:"Unlock the back entrance", checked:true}, {label:"Count the cash drawer"}, {label:"Move the bread racks away from the loading door"}, {label:"Check the delivery sheet"}])

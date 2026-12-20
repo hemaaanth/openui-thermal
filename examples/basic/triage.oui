@@ -1,0 +1,3 @@
+root = Card([Heading("Inbox / 08:30"), Badge("REPLY TODAY"), first, Divider("NEXT", "double"), second, Divider("dashed"), Text("12 newsletters archived", "muted")])
+first = Stack([KeyValue([["From", "Mira Chen"], ["Due", "09:15"], ["Subject", "Dock access for delivery"]]), Text("Send the gate code before the truck leaves the depot.")])
+second = Stack([KeyValue([["From", "Alex Ruiz"], ["Due", "14:00"]]), List(["Review the revised floor plan", "Confirm space for two more desks"], true)])

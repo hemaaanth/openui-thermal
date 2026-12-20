@@ -1,8 +1,4 @@
-import {
-  createParser,
-  evaluateRoot,
-  isElementNode,
-} from "@openuidev/lang-core";
+import { createParser, evaluateRoot } from "@openuidev/lang-core";
 import { thermalLibrary } from "./library.js";
 import {
   PAPER,
@@ -11,6 +7,7 @@ import {
   type SlipIssue,
 } from "./types.js";
 import { bitmapToPng, encodeEscpos } from "./bytes.js";
+import { Layout } from "./layout.js";
 import { Paper } from "./paper.js";
 export * from "./types.js";
 export * from "./library.js";
@@ -60,16 +57,9 @@ export async function renderSlip(
         column: 1,
       });
     if (!root && !options.partial) throw Error("Missing root component");
-    let y = 8;
-    function draw(node: unknown) {
-      if (!isElementNode(node)) return;
-      if (node.typeName === "Text")
-        y = paper.text(node.props.value ?? node.props.variant, 0, y, dots) + 8;
-      else if (Array.isArray(node.props.children))
-        node.props.children.forEach(draw);
-    }
-    draw(root);
-    return result(y, options);
+    const layout = new Layout(paper, options, issues, end);
+    const y = await layout.draw(root, 0, 8, dots);
+    return result(y + 8, options);
   } catch (e) {
     issues.push({
       severity: "error",
