@@ -2,7 +2,17 @@
 
 ## Run from Git
 
-Use Node.js 20.19 or later. Git needs access to `hemaaanth/openui-thermal` while it is private. If you use GitHub CLI for authentication, run `gh auth setup-git` once.
+Use Node.js 20.19 or later. If Git needs authentication, run `gh auth setup-git` once. `@openuidev/lang-core` runs install-time telemetry unless `DO_NOT_TRACK=1` is set, so set it for installs.
+
+```sh
+DO_NOT_TRACK=1 npm install -g github:hemaaanth/openui-thermal
+openui-thermal --help
+DO_NOT_TRACK=1 npx github:hemaaanth/openui-thermal --help
+```
+
+Both commands passed with `#unit-2-agent-interface` appended to the GitHub spec on Node 20.20.2 and 22.24.0 with npm 10.9.9.
+
+For the absolute paths used in the examples below, install from a checkout.
 
 ```sh
 git clone https://github.com/hemaaanth/openui-thermal.git
