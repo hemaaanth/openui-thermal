@@ -45,9 +45,9 @@ export async function image(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const image = await Promise.race([
     options.loadImage(src).catch(() => null),
-    new Promise<null>((resolve) => {
+    new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => resolve(null),
+        () => reject(Error("Render timed out")),
         Math.max(1, deadline - performance.now()),
       );
     }),

@@ -1,5 +1,4 @@
-import { createParser, evaluateRoot } from "@openuidev/lang-core";
-import { thermalLibrary } from "./library.js";
+import { readProgram, SourceError } from "./program.js";
 import {
   PAPER,
   type RenderOptions,
@@ -12,8 +11,6 @@ import { Paper } from "./paper.js";
 export * from "./types.js";
 export * from "./library.js";
 export * from "./bytes.js";
-
-const parser = createParser(thermalLibrary.toJSONSchema(), "Card");
 
 export async function renderSlip(
   source: string,
@@ -40,32 +37,18 @@ export async function renderSlip(
     };
   }
   try {
-    if (source.length > 32768) throw Error("Source exceeds 32768 characters");
     check();
-    const parsed = parser.parse(source);
-    const root = evaluateRoot(parsed, {
-      ctx: { getState: () => undefined, resolveRef: () => undefined },
-      library: thermalLibrary,
-      store: null,
-    });
-    for (const e of parsed.meta.errors)
-      issues.push({
-        severity: e.severity ?? "error",
-        message: e.message,
-        component: e.component,
-        line: 1,
-        column: 1,
-      });
-    if (!root && !options.partial) throw Error("Missing root component");
+    const root = readProgram(source, !!options.partial, issues, check);
     const layout = new Layout(paper, options, issues, end);
     const y = await layout.draw(root, 0, 8, dots);
-    return result(y + 8, options);
+    const output = result(y + 8, options);
+    check();
+    return output;
   } catch (e) {
     issues.push({
       severity: "error",
       message: e instanceof Error ? e.message : "Render failed",
-      line: 1,
-      column: 1,
+      ...(e instanceof SourceError ? e.location : { line: 1, column: 1 }),
     });
     const bitmap = { width: dots, height: 1, data: new Uint8Array(dots / 8) };
     return {

@@ -22,7 +22,7 @@
   "scripts": {
     "build": "DO_NOT_TRACK=1 tsc",
     "test": "DO_NOT_TRACK=1 vitest run",
-    "check:browser": "DO_NOT_TRACK=1 esbuild src/core/index.ts --bundle --platform=browser --format=esm --outfile=dist/browser.js",
+    "check:browser": "DO_NOT_TRACK=1 node scripts/check-browser.mjs",
     "render:examples": "DO_NOT_TRACK=1 tsx scripts/render-examples.ts"
   },
   "dependencies": {
