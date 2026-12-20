@@ -1,5 +1,5 @@
 // Agent setup snippets. Exact text copied from docs/agents.md (owned by the
-// CLI/MCP unit, branch unit-2-agent-interface at the time of writing).
+// CLI/MCP unit). Checked against unit-2-agent-interface at 78de00a: same text.
 // If docs/agents.md changes, copy the new text here. This is the only file to edit.
 export const AGENT_DOCS_READY = true;
 
