@@ -2,7 +2,7 @@
 // Format: #w=80&z=<base64url(deflate-raw(utf8 source))>
 // Fallback (no CompressionStream): #w=80&s=<base64url(utf8 source)>
 
-import { MAX_SOURCE_BYTES, sourceTooLarge } from "./limits";
+import { MAX_SOURCE_BYTES, normalizeNewlines, sourceTooLarge } from "./limits";
 
 export type ShareState = { source: string; width: 58 | 80 };
 /** A share link that decoded but holds too much text. Nothing of it is loaded. */
@@ -77,7 +77,7 @@ export async function decodeShare(hash: string): Promise<ShareState | ShareTooLa
     if (e instanceof TooLarge) return { tooLarge: "Share link holds more text than a slip allows.", width };
     return null;
   }
-  const source = new TextDecoder().decode(raw);
+  const source = normalizeNewlines(new TextDecoder().decode(raw));
   const big = sourceTooLarge(source);
   return big ? { tooLarge: `Share link not loaded. ${big}`, width } : { source, width };
 }

@@ -3,8 +3,9 @@ import { HEADLINE, PITCH, REPO_URL } from "./config";
 import { Paper, paperCss, pickScale } from "./paper";
 import { SLIPS, type Slip } from "./slips";
 import { decodeShare, encodeShare } from "./share";
-import { blockReason, downloadable, escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
-import { MAX_SOURCE_CHARS, sourceTooLarge } from "./limits";
+import { escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
+import { MAX_SOURCE_CHARS, normalizeNewlines, sourceTooLarge } from "./limits";
+import { PrintJob } from "./job";
 import { AGENT_SNIPPETS } from "./agent";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -36,22 +37,16 @@ for (const s of AGENT_SNIPPETS) {
 
 // ── State ────────────────────────────────────────────────
 const state = {
-  width: 80 as PaperWidth,
   slip: null as Slip | null,
-  /** The latest render of the editor source. Downloads come only from this. */
-  result: null as RenderResult | null,
   /** The render on the paper. While editing it can be an older good print. */
   shown: null as RenderResult | null,
-  /** An edit is waiting to render. Downloads stay off until it does. */
-  pending: false,
   name: "slip",
 };
+/** Source, width, Playback and the last render. Downloads come only from job.download(). */
+const job = new PrintJob();
 // Playback types a program while the paper prints. See playback() below.
-let playing = false;
 let finishPlayback = false;
 let playTimer = 0;
-let playSource = "";
-const job = () => ({ playing, pending: state.pending });
 
 const machine = $("#machine");
 const paper = new Paper($("#paper"));
@@ -82,11 +77,13 @@ function applyScale() {
 const pan = $("#pan");
 function fitPan() {
   const sc = paper.currentScale;
-  const over = paperCss(state.width, sc) - pan.clientWidth;
-  const margin = (state.width === 58 ? 40 : 32) * sc.css;
+  const over = paperCss(job.width, sc) - pan.clientWidth;
+  const margin = (job.width === 58 ? 40 : 32) * sc.css;
   pan.scrollLeft = over > 0 ? Math.min(margin, over / 2) : 0;
-  const printable = (state.width === 58 ? 384 : 576) * sc.css;
-  $("#pan-hint").hidden = printable <= pan.clientWidth;
+  const printable = (job.width === 58 ? 384 : 576) * sc.css;
+  const hint = $("#pan-hint");
+  hint.hidden = printable <= pan.clientWidth;
+  hint.textContent = `${job.width} mm shown at 1:1, wider than this screen. Swipe the paper →`;
 }
 /** True when 80 mm printed area cannot show at its scale without panning. */
 function narrowScreen() {
@@ -103,24 +100,22 @@ setInterval(() => {
 
 // ── Rendering ────────────────────────────────────────────
 let renderSeq = 0;
-async function render(source: string, mode: "print" | "instant" | "follow", partial = false) {
+async function render(raw: string, mode: "print" | "instant" | "follow", partial = false) {
   const seq = ++renderSeq;
-  const width = state.width;
+  const width = job.width;
+  const source = normalizeNewlines(raw);
   const big = sourceTooLarge(source);
   if (big) {
-    state.result = null;
-    state.pending = false;
     tooLarge(big);
     return null;
   }
   const result = await renderSlip(source, { width, partial });
   if (seq !== renderSeq) return null;
-  state.result = result;
-  state.pending = false;
+  job.rendered(source, width, result);
   const issues = partial ? [] : [...result.issues, ...extraBlockers(result)];
   // While editing, a broken program keeps the last good print on the paper
   // (dimmed) instead of feeding an empty stub. Downloads are off: they only
-  // ever come from state.result, the render of the current source.
+  // only ever come from job.download(), the render of the current source.
   const keep = !result.ok && mode === "instant" && state.shown?.ok === true && state.shown.width === width;
   machine.classList.toggle("stale", keep);
   if (keep) {
@@ -143,6 +138,8 @@ async function render(source: string, mode: "print" | "instant" | "follow", part
 /** Source over the size limits: say so, draw nothing, offer nothing. */
 function tooLarge(message: string) {
   renderSeq++;
+  // Drop the last render: its bytes belong to a source that is no longer here.
+  job.reject(sourceTooLarge(editor.value) ? "" : editor.value);
   machine.classList.toggle("stale", state.shown !== null);
   showIssues([{ severity: "error", message, line: 0, column: 0 }], false);
   updateProof();
@@ -151,10 +148,10 @@ function tooLarge(message: string) {
 function updateProof() {
   // PNG and .bin are offered only for the latest render of the current source,
   // and only when the CLI would print it too (see downloadable()).
-  const ok = downloadable(state.result, job());
+  const ok = job.download();
   ($("#dl-bin") as HTMLButtonElement).disabled = !ok;
   ($("#dl-png") as HTMLButtonElement).disabled = !ok;
-  $("#proof-bytes").textContent = ok ? `${state.result!.escpos.length.toLocaleString("en-US")} B` : (blockReason(state.result, job()) ?? "none");
+  $("#proof-bytes").textContent = ok ? `${ok.escpos.length.toLocaleString("en-US")} B` : (job.reason() ?? "none");
   const r = state.shown;
   const sc = paper.currentScale;
   if (!r) return;
@@ -166,7 +163,7 @@ function updateProof() {
   $("#proof-scale").title = sc.exact
     ? "Each printer dot is drawn as an exact square of device pixels."
     : "Scaled to fit this screen with nearest-neighbour sampling.";
-  $("#bin-name").textContent = escposDownload(state.result ?? r, state.name).filename;
+  $("#bin-name").textContent = escposDownload(job.current ?? r, state.name).filename;
 }
 
 // ── Issues and gutter ────────────────────────────────────
@@ -256,32 +253,39 @@ function jumpTo(line?: number, column?: number) {
   at += Math.max(0, (column ?? 1) - 1);
   editor.focus();
   editor.setSelectionRange(at, at);
-  // Soft wrap: use the measured offset of the line, not line × line-height.
+  // Soft wrap: measure where the column falls inside its wrapped line, not
+  // line × line-height. A marker span in the mirror row gives the exact offset.
   const rows = mirror.children;
   const target = rows[Math.min(line, rows.length) - 1] as HTMLElement | undefined;
   const first = rows[0] as HTMLElement | undefined;
   const lh = parseFloat(getComputedStyle(editor).lineHeight) || 20;
-  if (target && first) editor.scrollTop = Math.max(0, target.offsetTop - first.offsetTop - 2 * lh);
+  if (!target || !first) return;
+  const text = lines[Math.min(line, lines.length) - 1] ?? "";
+  const col = Math.min(text.length, Math.max(0, (column ?? 1) - 1));
+  const mark = document.createElement("span");
+  mark.textContent = text.slice(col) || " ";
+  target.replaceChildren(text.slice(0, col), mark);
+  const y = mark.offsetTop - first.offsetTop;
+  target.textContent = text || " ";
+  editor.scrollTop = Math.max(0, y - 2 * lh);
 }
 
 // ── Editor ───────────────────────────────────────────────
 let editTimer = 0;
 editor.addEventListener("input", () => {
-  if (playing) return;
+  if (job.playing) return;
   state.slip = null;
   state.name = "my-slip";
   markGallery();
   clearTimeout(editTimer);
   const big = sourceTooLarge(editor.value);
   if (big) {
-    state.result = null;
-    state.pending = false;
     drawGutter();
     tooLarge(big);
     return;
   }
   // Downloads go off at once and come back only with the new render.
-  state.pending = true;
+  job.edit(editor.value);
   updateProof();
   drawGutter();
   editTimer = window.setTimeout(() => {
@@ -339,6 +343,7 @@ function loadSlip(slip: Slip, mode: "print" | "instant") {
   state.slip = slip;
   state.name = slip.id.replace(/^\d+-/, "");
   editor.value = slip.source;
+  job.setSource(slip.source);
   editor.scrollTop = 0;
   markGallery();
   drawGutter();
@@ -351,21 +356,21 @@ document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
   b.addEventListener("click", () => setWidth(Number(b.dataset.width) as PaperWidth, true));
 });
 function setWidth(width: PaperWidth, print: boolean) {
-  state.width = width;
+  job.setWidth(width);
+  updateProof();
+  fitPan();
   document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
     b.setAttribute("aria-checked", String(Number(b.dataset.width) === width));
   });
   if (!print) return;
-  if (playing) {
-    stopPlayback();
-  }
+  if (job.playing) stopPlayback();
   void render(editor.value, "print");
   void writeHash();
 }
 
 // ── Skip, reprint ────────────────────────────────────────
 function skip() {
-  if (playing) {
+  if (job.playing) {
     finishPlayback = true;
     return;
   }
@@ -374,11 +379,12 @@ function skip() {
 $("#paper").addEventListener("click", () => paper.printing && skip());
 $("#skip").addEventListener("click", skip);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && (paper.printing || playing)) skip();
+  if (e.key === "Escape" && (paper.printing || job.playing)) skip();
 });
 $("#reprint").addEventListener("click", () => {
   stopPlayback();
   void render(editor.value, "print");
+  void writeHash();
 });
 
 // ── Playback: types the current program while the paper prints ──
@@ -386,10 +392,10 @@ const playBtn = $<HTMLButtonElement>("#playback");
 
 /** Ends Playback and puts the full source back in the editor, unchanged. */
 function stopPlayback() {
-  if (!playing) return;
-  playing = false;
+  if (!job.playing) return;
+  job.stopPlay();
   clearTimeout(playTimer);
-  editor.value = playSource;
+  editor.value = job.source;
   drawGutter();
   updateProof();
   editor.readOnly = false;
@@ -398,7 +404,7 @@ function stopPlayback() {
 }
 
 async function playback() {
-  if (playing) {
+  if (job.playing) {
     finishPlayback = true;
     return;
   }
@@ -408,9 +414,8 @@ async function playback() {
   }
   clearTimeout(editTimer);
   if (sourceTooLarge(editor.value)) return;
-  const full = editor.value;
-  playSource = full;
-  playing = true;
+  const full = normalizeNewlines(editor.value);
+  job.startPlay(full);
   finishPlayback = false;
   editor.readOnly = true;
   playBtn.textContent = "Finish";
@@ -422,7 +427,7 @@ async function playback() {
   let at = 0;
   let lastRender = 0;
   const step = async () => {
-    if (!playing) return;
+    if (!job.playing) return;
     if (finishPlayback) at = full.length;
     // Type in short bursts: faster through long strings, a beat at line ends.
     const ch = full[at] ?? "";
@@ -435,6 +440,8 @@ async function playback() {
       const r = await render(full, "follow", false);
       if (r) paper.finish();
       stopPlayback();
+      // An edit made just before Playback never wrote its link: write it now.
+      void writeHash();
       return;
     }
     if (now - lastRender > 140) {
@@ -450,10 +457,12 @@ playBtn.addEventListener("click", () => void playback());
 // ── Downloads ────────────────────────────────────────────
 // The click checks again: a disabled state can lag one frame behind an edit.
 $("#dl-png").addEventListener("click", () => {
-  if (downloadable(state.result, job())) saveDownload(pngDownload(state.result, state.name));
+  const r = job.download();
+  if (r) saveDownload(pngDownload(r, state.name));
 });
 $("#dl-bin").addEventListener("click", () => {
-  if (downloadable(state.result, job())) saveDownload(escposDownload(state.result, state.name));
+  const r = job.download();
+  if (r) saveDownload(escposDownload(r, state.name));
 });
 
 // ── Copy helpers ─────────────────────────────────────────
@@ -485,13 +494,14 @@ document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => {
 });
 const guide = getSystemPrompt({ width: 80 });
 $("#guide-size").textContent = `The guide is the OpenUI system prompt for this component library, ${guide.length.toLocaleString("en-US")} characters.`;
-$("#copy-guide").addEventListener("click", () => copy(getSystemPrompt({ width: state.width }), "Agent guide copied"));
+$("#copy-guide").addEventListener("click", () => copy(getSystemPrompt({ width: job.width }), "Agent guide copied"));
 
 // ── Share link ───────────────────────────────────────────
 async function writeHash() {
   const hash = state.slip
-    ? `slip=${state.slip.id}&w=${state.width}`
-    : await encodeShare({ source: editor.value, width: state.width });
+    ? `slip=${state.slip.id}&w=${job.width}`
+    : // During Playback the editor holds a half-typed prefix; the link carries the full program.
+      await encodeShare({ source: job.source, width: job.width });
   history.replaceState(null, "", `#${hash}`);
 }
 $("#share").addEventListener("click", async () => {
@@ -503,7 +513,7 @@ async function readHash(): Promise<boolean> {
   const params = new URLSearchParams(location.hash.slice(1));
   // No width in the link: keep the default for this screen.
   const w = params.get("w");
-  const width: PaperWidth = w === "58" ? 58 : w === "80" ? 80 : state.width;
+  const width: PaperWidth = w === "58" ? 58 : w === "80" ? 80 : job.width;
   const id = params.get("slip");
   if (id) {
     const slip = SLIPS.find((s) => s.id === id);
@@ -530,6 +540,7 @@ async function readHash(): Promise<boolean> {
     state.slip = null;
     state.name = "shared-slip";
     editor.value = shared.source;
+    job.setSource(shared.source);
     markGallery();
     drawGutter();
     void render(shared.source, "print");
