@@ -259,11 +259,9 @@ code, pre, textarea { font-family: var(--mono); }
   image-rendering: crisp-edges;
 }
 .tear {
-  height: 9px;
-  background:
-    linear-gradient(-45deg, transparent 6px, var(--paper) 6px) 0 0 / 12px 9px repeat-x,
-    linear-gradient(45deg, transparent 6px, var(--paper) 6px) 0 0 / 12px 9px repeat-x;
-  background-color: transparent;
+  /* torn edge: an uneven zigzag in paper colour */
+  height: 13px; margin-top: -1px;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2764%27%20height=%2713%27%20viewBox=%270%200%2064%2013%27%3E%3Cpolygon%20fill=%27%23fbfaf6%27%20points=%270,0%2064,0%2064,6%2060,11%2055,5%2051,12%2046,7%2041,13%2037,6%2032,10%2027,4%2023,12%2018,8%2013,13%209,5%204,10%200,6%27/%3E%3C/svg%3E") 0 0 / 64px 13px repeat-x;
   visibility: hidden;
 }
 .paper:not(.torn) .feed { box-shadow: none; }
@@ -363,7 +361,7 @@ code, pre, textarea { font-family: var(--mono); }
   padding: 6px 6px 6px 12px; font: 600 11px/1 var(--mono); color: var(--muted);
   border-bottom: 1px solid var(--rule);
 }
-.snippet pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-size: 12px; line-height: 1.5; color: var(--ink); }
+.snippet pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; color: var(--ink); }
 .fine { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 
 /* ── Footer and toast ───────────────────────────────── */
@@ -381,3 +379,5 @@ code, pre, textarea { font-family: var(--mono); }
   .paper.torn { animation: none; }
   .machine.is-printing .led { animation: none; }
 }
+
+.bench, .snippet { min-width: 0; }
