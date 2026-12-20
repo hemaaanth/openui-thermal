@@ -1,0 +1,13 @@
+{
+  "name": "openui-thermal-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "DO_NOT_TRACK=1 vite",
+    "build": "DO_NOT_TRACK=1 vite build",
+    "preview": "DO_NOT_TRACK=1 vite preview"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}

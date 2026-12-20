@@ -1,0 +1,413 @@
+import { renderSlip, getSystemPrompt, type RenderResult, type PaperWidth } from "../../src/index";
+import { HEADLINE, PITCH, REPO_URL } from "./config";
+import { Paper, pickScale } from "./paper";
+import { SLIPS, type Slip } from "./slips";
+import { decodeShare, encodeShare } from "./share";
+import { escposDownload, pngDownload, saveDownload } from "./downloads";
+import { AGENT_DOCS_READY, CLI_SNIPPET, MCP_SNIPPET } from "./agent";
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+// ── Static text ──────────────────────────────────────────
+$("#headline").textContent = HEADLINE;
+$("#pitch").textContent = PITCH;
+($("#repo-link") as HTMLAnchorElement).href = REPO_URL;
+$("#mcp-snippet").textContent = MCP_SNIPPET + (AGENT_DOCS_READY ? "" : "\n// placeholder: final text comes from docs/agents.md");
+$("#cli-snippet").textContent = CLI_SNIPPET + (AGENT_DOCS_READY ? "" : "\n# placeholder: final text comes from docs/agents.md");
+
+// ── State ────────────────────────────────────────────────
+const state = {
+  width: 80 as PaperWidth,
+  slip: null as Slip | null,
+  result: null as RenderResult | null,
+  name: "slip",
+};
+
+const machine = $("#machine");
+const paper = new Paper($("#paper"));
+const editor = $<HTMLTextAreaElement>("#source");
+const gutter = $("#gutter");
+const issuesEl = $("#issues");
+const statusEl = $("#status");
+
+paper.onState = (s) => machine.classList.toggle("is-printing", s === "printing");
+
+// ── Scale ────────────────────────────────────────────────
+function availableWidth() {
+  const stage = $(".stage");
+  const w = stage.clientWidth;
+  return Math.min(w, 716);
+}
+function applyScale() {
+  paper.setScale(pickScale(availableWidth(), window.devicePixelRatio || 1));
+  updateProof();
+}
+let lastDpr = window.devicePixelRatio;
+new ResizeObserver(() => applyScale()).observe($(".stage"));
+setInterval(() => {
+  if (window.devicePixelRatio !== lastDpr) {
+    lastDpr = window.devicePixelRatio;
+    applyScale();
+  }
+}, 1000);
+
+// ── Rendering ────────────────────────────────────────────
+let renderSeq = 0;
+async function render(source: string, mode: "print" | "instant" | "follow", partial = false) {
+  const seq = ++renderSeq;
+  const width = state.width;
+  const result = await renderSlip(source, { width, partial });
+  if (seq !== renderSeq) return null;
+  state.result = result;
+  paper.show(result.bitmap, width, mode);
+  machine.dataset.width = String(width);
+  $("#printer-name").textContent = `OT-${width} · 203 dpi`;
+  showIssues(partial ? [] : result.issues, partial);
+  updateProof();
+  return result;
+}
+
+function updateProof() {
+  const r = state.result;
+  const sc = paper.currentScale;
+  if (!r) return;
+  $("#proof-mm").textContent = `${r.heightMm.toFixed(1)} mm`;
+  $("#proof-dots").textContent = `${r.bitmap.width} dots`;
+  $("#proof-bytes").textContent = `${r.escpos.length.toLocaleString("en-US")} B`;
+  $("#proof-scale").textContent = sc.exact
+    ? `1 dot = ${sc.device} px`
+    : `1 dot ≈ ${sc.device.toFixed(2)} px`;
+  $("#proof-scale").title = sc.exact
+    ? "Each printer dot is drawn as an exact square of device pixels."
+    : "Scaled to fit this screen with nearest-neighbour sampling.";
+  $("#bin-name").textContent = escposDownload(r, state.name).filename;
+}
+
+// ── Issues and gutter ────────────────────────────────────
+function lineCount() {
+  return editor.value.split("\n").length;
+}
+let issueLines = new Map<number, "bad" | "warn">();
+// Soft-wrapped editor: a hidden mirror measures each source line so the
+// line numbers stay next to the line they belong to.
+const mirror = document.createElement("div");
+mirror.className = "mirror";
+mirror.setAttribute("aria-hidden", "true");
+editor.parentElement!.append(mirror);
+function drawGutter() {
+  const lines = editor.value.split("\n");
+  const cs = getComputedStyle(editor);
+  mirror.style.width = `${editor.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px`;
+  mirror.replaceChildren(
+    ...lines.map((l) => {
+      const d = document.createElement("div");
+      d.textContent = l || " ";
+      return d;
+    }),
+  );
+  const heights = Array.from(mirror.children, (c) => (c as HTMLElement).offsetHeight);
+  gutter.replaceChildren(
+    ...heights.map((h, i) => {
+      const d = document.createElement("div");
+      d.style.height = `${h}px`;
+      d.textContent = String(i + 1);
+      const cls = issueLines.get(i + 1);
+      if (cls) d.className = cls;
+      return d;
+    }),
+  );
+  gutter.scrollTop = editor.scrollTop;
+}
+new ResizeObserver(() => drawGutter()).observe(editor);
+editor.addEventListener("scroll", () => (gutter.scrollTop = editor.scrollTop));
+
+function showIssues(issues: RenderResult["issues"], pending = false) {
+  issuesEl.replaceChildren();
+  issueLines = new Map();
+  for (const i of issues) {
+    if (i.line) issueLines.set(i.line, i.severity === "error" ? "bad" : (issueLines.get(i.line) ?? "warn"));
+    const li = document.createElement("li");
+    li.className = i.severity;
+    const sev = document.createElement("span");
+    sev.className = "sev";
+    sev.textContent = i.severity === "error" ? "ERROR" : "WARN";
+    const pos = document.createElement("span");
+    pos.className = "pos";
+    pos.textContent = i.line ? `L${i.line}:${i.column ?? 1}` : "";
+    const msg = document.createElement("span");
+    msg.className = "msg";
+    msg.textContent = i.message;
+    li.append(sev, pos, msg);
+    li.addEventListener("click", () => jumpTo(i.line, i.column));
+    issuesEl.append(li);
+  }
+  const errors = issues.filter((i) => i.severity === "error").length;
+  const warns = issues.length - errors;
+  statusEl.className = "status " + (pending ? "" : errors ? "bad" : warns ? "warn" : "ok");
+  statusEl.textContent = pending
+    ? "printing…"
+    : errors || warns
+      ? [errors && `${errors} error${errors > 1 ? "s" : ""}`, warns && `${warns} warning${warns > 1 ? "s" : ""}`]
+          .filter(Boolean)
+          .join(", ")
+      : "parses clean";
+  drawGutter();
+}
+
+function jumpTo(line?: number, column?: number) {
+  if (!line) return;
+  const lines = editor.value.split("\n");
+  let at = 0;
+  for (let i = 0; i < line - 1 && i < lines.length; i++) at += lines[i].length + 1;
+  at += Math.max(0, (column ?? 1) - 1);
+  editor.focus();
+  editor.setSelectionRange(at, at);
+  const lh = parseFloat(getComputedStyle(editor).lineHeight) || 20;
+  editor.scrollTop = Math.max(0, (line - 3) * lh);
+}
+
+// ── Editor ───────────────────────────────────────────────
+let editTimer = 0;
+editor.addEventListener("input", () => {
+  if (playing) return;
+  drawGutter();
+  state.slip = null;
+  state.name = "my-slip";
+  markGallery();
+  clearTimeout(editTimer);
+  editTimer = window.setTimeout(() => {
+    void render(editor.value, "instant");
+    void writeHash();
+  }, 220);
+});
+editor.addEventListener("keydown", (e) => {
+  if (e.key === "Tab" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    const { selectionStart: s, selectionEnd: t } = editor;
+    editor.setRangeText("  ", s, t, "end");
+    editor.dispatchEvent(new Event("input"));
+  }
+});
+
+// ── Gallery ──────────────────────────────────────────────
+const list = $("#gallery-list");
+SLIPS.forEach((slip, idx) => {
+  if (idx > 0 && SLIPS[idx - 1].hero && !slip.hero) {
+    const sep = document.createElement("li");
+    sep.className = "sep";
+    sep.setAttribute("aria-hidden", "true");
+    list.append(sep);
+  }
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "slip-btn";
+  b.dataset.id = slip.id;
+  b.innerHTML = `<span class="num"></span><span class="t"></span><span class="n"></span>`;
+  b.querySelector(".num")!.textContent = String(idx + 1).padStart(2, "0");
+  b.querySelector(".t")!.textContent = slip.title;
+  b.querySelector(".n")!.textContent = slip.note;
+  b.addEventListener("click", () => {
+    loadSlip(slip, "print");
+    if (window.innerWidth <= 820) $(".stage").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  li.append(b);
+  list.append(li);
+});
+
+function markGallery() {
+  list.querySelectorAll<HTMLButtonElement>(".slip-btn").forEach((b) => {
+    b.setAttribute("aria-current", String(b.dataset.id === state.slip?.id));
+  });
+  $("#editor-label").textContent = state.slip ? `OpenUI Lang · ${state.slip.id}.oui` : "OpenUI Lang";
+}
+
+function loadSlip(slip: Slip, mode: "print" | "instant") {
+  stopPlayback();
+  state.slip = slip;
+  state.name = slip.id.replace(/^\d+-/, "");
+  editor.value = slip.source;
+  editor.scrollTop = 0;
+  markGallery();
+  drawGutter();
+  void render(slip.source, mode);
+  void writeHash();
+}
+
+// ── Width toggle ─────────────────────────────────────────
+document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
+  b.addEventListener("click", () => setWidth(Number(b.dataset.width) as PaperWidth, true));
+});
+function setWidth(width: PaperWidth, print: boolean) {
+  state.width = width;
+  document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
+    b.setAttribute("aria-checked", String(Number(b.dataset.width) === width));
+  });
+  if (!print) return;
+  if (playing) {
+    stopPlayback();
+  }
+  void render(editor.value, "print");
+  void writeHash();
+}
+
+// ── Skip, reprint ────────────────────────────────────────
+function skip() {
+  if (playing) {
+    finishPlayback = true;
+    return;
+  }
+  paper.skip();
+}
+$("#paper").addEventListener("click", () => paper.printing && skip());
+$("#skip").addEventListener("click", skip);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (paper.printing || playing)) skip();
+});
+$("#reprint").addEventListener("click", () => {
+  stopPlayback();
+  void render(editor.value, "print");
+});
+
+// ── Playback: types a recorded program while the paper prints ──
+let playing = false;
+let finishPlayback = false;
+let playTimer = 0;
+const playBtn = $<HTMLButtonElement>("#playback");
+
+function stopPlayback() {
+  if (!playing) return;
+  playing = false;
+  clearTimeout(playTimer);
+  editor.readOnly = false;
+  playBtn.textContent = "Playback";
+  $("#playback-tag").hidden = true;
+}
+
+async function playback() {
+  if (playing) {
+    finishPlayback = true;
+    return;
+  }
+  const slip = state.slip ?? SLIPS[0];
+  if (state.slip !== slip) {
+    state.slip = slip;
+    state.name = slip.id.replace(/^\d+-/, "");
+    markGallery();
+  }
+  const full = slip.source;
+  playing = true;
+  finishPlayback = false;
+  editor.readOnly = true;
+  playBtn.textContent = "Finish";
+  $("#playback-tag").hidden = false;
+  editor.value = "";
+  drawGutter();
+  // Start from a blank paper.
+  await render("", "follow", true);
+  let at = 0;
+  let lastRender = 0;
+  const step = async () => {
+    if (!playing) return;
+    if (finishPlayback) at = full.length;
+    // Type in short bursts: faster through long strings, a beat at line ends.
+    const ch = full[at] ?? "";
+    at = Math.min(full.length, at + (ch === "\n" ? 1 : 2 + Math.floor(Math.random() * 3)));
+    editor.value = full.slice(0, at);
+    editor.scrollTop = editor.scrollHeight;
+    drawGutter();
+    const now = performance.now();
+    if (at >= full.length) {
+      const r = await render(full, "follow", false);
+      if (r) paper.finish();
+      stopPlayback();
+      return;
+    }
+    if (now - lastRender > 140) {
+      lastRender = now;
+      await render(full.slice(0, at), "follow", true);
+    }
+    playTimer = window.setTimeout(step, full[at - 1] === "\n" ? 90 : 16);
+  };
+  step();
+}
+playBtn.addEventListener("click", () => void playback());
+
+// ── Downloads ────────────────────────────────────────────
+$("#dl-png").addEventListener("click", () => state.result && saveDownload(pngDownload(state.result, state.name)));
+$("#dl-bin").addEventListener("click", () => state.result && saveDownload(escposDownload(state.result, state.name)));
+
+// ── Copy helpers ─────────────────────────────────────────
+const toastEl = $("#toast");
+let toastTimer = 0;
+function toast(text: string) {
+  toastEl.textContent = text;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), 1600);
+}
+async function copy(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text;
+    document.body.append(t);
+    t.select();
+    document.execCommand("copy");
+    t.remove();
+  }
+  toast(done);
+}
+document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => {
+  b.addEventListener("click", () =>
+    copy(b.dataset.copy === "mcp" ? MCP_SNIPPET : CLI_SNIPPET, "Copied"),
+  );
+});
+const guide = getSystemPrompt({ width: 80 });
+$("#guide-size").textContent = `The guide is the OpenUI system prompt for this component library, ${guide.length.toLocaleString("en-US")} characters.`;
+$("#copy-guide").addEventListener("click", () => copy(getSystemPrompt({ width: state.width }), "Agent guide copied"));
+
+// ── Share link ───────────────────────────────────────────
+async function writeHash() {
+  const hash = state.slip
+    ? `slip=${state.slip.id}&w=${state.width}`
+    : await encodeShare({ source: editor.value, width: state.width });
+  history.replaceState(null, "", `#${hash}`);
+}
+$("#share").addEventListener("click", async () => {
+  await writeHash();
+  await copy(location.href, "Link copied");
+});
+
+async function readHash(): Promise<boolean> {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const width = params.get("w") === "58" ? 58 : 80;
+  const id = params.get("slip");
+  if (id) {
+    const slip = SLIPS.find((s) => s.id === id);
+    if (slip) {
+      setWidth(width, false);
+      loadSlip(slip, "print");
+      return true;
+    }
+  }
+  const shared = await decodeShare(location.hash);
+  if (shared) {
+    stopPlayback();
+    setWidth(shared.width, false);
+    state.slip = null;
+    state.name = "shared-slip";
+    editor.value = shared.source;
+    markGallery();
+    drawGutter();
+    void render(shared.source, "print");
+    return true;
+  }
+  return false;
+}
+window.addEventListener("hashchange", () => void readHash());
+
+// ── Boot ─────────────────────────────────────────────────
+applyScale();
+if (!(await readHash())) loadSlip(SLIPS[0], "print");
