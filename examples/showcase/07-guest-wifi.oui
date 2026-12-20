@@ -1,0 +1,6 @@
+root = Card([title, sub, Divider(), qr, Divider(), creds, foot])
+title = Heading("Guest Wi-Fi")
+sub = Text("Scan with your phone camera to join.")
+qr = QR("WIFI:T:WPA;S:Oakhouse-Guest;P:lemon-kettle-42;;", "Oakhouse-Guest")
+creds = KeyValue([["Network", "Oakhouse-Guest"], ["Password", "lemon-kettle-42"]])
+foot = Text("Please keep this slip on the fridge.")

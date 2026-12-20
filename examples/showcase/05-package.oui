@@ -1,0 +1,7 @@
+root = Card([top, title, eta, Divider(), track, Divider(), facts, qr])
+top = Row([Badge("OUT TODAY"), Text("Van 12")])
+title = Heading("Desk lamp, 1 box")
+eta = Stats([Stat("Arrives", "13:00-15:00"), Stat("Stops away", "6")])
+track = Timeline([{time: "07:58", title: "Out for delivery", description: "Van 12, Oak St depot"}, {time: "Mon 21:10", title: "At local depot"}, {time: "Sun 16:02", title: "Shipped", description: "From Reno, NV"}])
+facts = KeyValue([["Order", "EX-20931"], ["Carrier", "Example Post"], ["Leave at", "Side door"]])
+qr = QR("https://track.example.com/EX20931", "Live map")

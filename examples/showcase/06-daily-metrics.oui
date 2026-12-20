@@ -1,0 +1,6 @@
+root = Card([title, sub, kpis, Divider("Signups, last 7 days"), chart, Divider("Top pages"), pages])
+title = Heading("Daily numbers")
+sub = Text("Mon 21 Dec. Compared with last Monday.")
+kpis = Stats([Stat("Signups", "412", "+18%"), Stat("Revenue", "$8.9k", "+6%"), Stat("Churn", "0.4%", "-0.1")])
+chart = Chart("bar", ["Tu", "We", "Th", "Fr", "Sa", "Su", "Mo"], [Series("Signups", [301, 344, 330, 362, 210, 188, 412])])
+pages = Table([Col("Page", ["/pricing", "/docs/start", "/blog/receipts"]), Col("Views", [4210, 2980, 1702], "number")])

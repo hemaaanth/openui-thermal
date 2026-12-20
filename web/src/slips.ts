@@ -13,12 +13,11 @@ const META: Record<string, { title: string; note: string; hero?: boolean }> = {
   "01-email-triage": { title: "Email triage", note: "What needs you, by when", hero: true },
   "02-morning-checklist": { title: "Morning checklist", note: "Boxes for a real pen", hero: true },
   "03-gate-change": { title: "Gate change", note: "Live travel alert", hero: true },
-  "04-incident": { title: "On-call page", note: "Metric, runbook, owner" },
+  "04-incident": { title: "On-call page", note: "Sparkline and next steps" },
   "05-package": { title: "Package tracking", note: "Where it is now" },
   "06-daily-metrics": { title: "Daily numbers", note: "Chart and table" },
   "07-guest-wifi": { title: "Guest Wi-Fi", note: "Scan to join" },
-  "08-packing-list": { title: "Packing list", note: "Weekend away" },
-  "09-standup": { title: "Standup digest", note: "Team in one glance" },
+  "08-packing-list": { title: "Packing list", note: "Tick boxes by bag" },
 };
 
 export const SLIPS: Slip[] = Object.entries(files)

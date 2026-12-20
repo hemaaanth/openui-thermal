@@ -1,0 +1,8 @@
+root = Card([top, title, now, Divider("p95 latency, last 30 min"), spark, Divider(), facts, Divider("Do now"), steps, Divider(), qr])
+top = Row([Badge("SEV 2"), Text("On-call 02:41")])
+title = Heading("Checkout API slow")
+now = Stats([Stat("p95", "2.4 s", "+1.9 s"), Stat("Errors", "3.1%", "+2.8%")])
+spark = Sparkline([310, 320, 300, 330, 340, 360, 520, 900, 1400, 1900, 2300, 2400])
+facts = KeyValue([["Started", "02:29"], ["Service", "checkout-api"], ["Region", "us-east"], ["Last deploy", "02:24 by Lee"]])
+steps = List(["Roll back the 02:24 deploy", "Watch p95 for 5 minutes", "Post in #inc-checkout"], true)
+qr = QR("https://status.example.com/inc/4471", "Open the runbook")

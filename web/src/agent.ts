@@ -1,14 +1,18 @@
-// Agent setup snippets. Source of truth: docs/agents.md (owned by the CLI/MCP unit).
-// PLACEHOLDER until docs/agents.md lands on main. Replace both strings with its exact text.
-export const AGENT_DOCS_READY = false;
+// Agent setup snippets. Exact text copied from docs/agents.md (owned by the
+// CLI/MCP unit, branch unit-2-agent-interface at the time of writing).
+// If docs/agents.md changes, copy the new text here.
+export const AGENT_DOCS_READY = true;
 
+// docs/agents.md, section "Cursor" (same shape works for most MCP clients).
 export const MCP_SNIPPET = `{
   "mcpServers": {
     "thermal": {
-      "command": "npx",
-      "args": ["-y", "openui-thermal", "mcp"]
+      "command": "node",
+      "args": ["/path/to/openui-thermal/dist/cli/index.js", "mcp"],
+      "env": { "DO_NOT_TRACK": "1" }
     }
   }
 }`;
 
-export const CLI_SNIPPET = `npx openui-thermal print slip.oui --width 80`;
+// docs/agents.md, section "Claude Code".
+export const CLI_SNIPPET = `claude mcp add --scope project --transport stdio thermal --env DO_NOT_TRACK=1 -- node "$PWD/dist/cli/index.js" mcp`;
