@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decodeShare, encodeShare } from "../src/share";
+import { MAX_SOURCE_CHARS, MAX_SOURCE_LINES, lineCount, sourceTooLarge } from "../src/limits";
 
 describe("share links", () => {
   const sources = [
@@ -15,6 +16,29 @@ describe("share links", () => {
       expect(await decodeShare("#" + hash)).toEqual({ source, width });
     });
   }
+  it("bounds decompression: a tiny link that inflates past the limit loads nothing (F2)", async () => {
+    // 40,000 newlines compress to a few dozen bytes.
+    const bomb = await encodeShare({ source: "\n".repeat(40000), width: 80 });
+    expect(bomb.length).toBeLessThan(400);
+    const out = await decodeShare("#" + bomb);
+    expect(out).not.toBeNull();
+    expect(out && "tooLarge" in out).toBe(true);
+    // Far past the byte cap: decompression stops early instead of inflating it all.
+    const huge = await encodeShare({ source: "a".repeat(5_000_000), width: 58 });
+    const t = performance.now();
+    const big = await decodeShare("#" + huge);
+    expect(big && "tooLarge" in big).toBe(true);
+    expect(performance.now() - t).toBeLessThan(2000);
+  });
+
+  it("source and line limits (F2)", () => {
+    expect(sourceTooLarge("root = Card([])")).toBeNull();
+    expect(sourceTooLarge("x".repeat(MAX_SOURCE_CHARS + 1))).not.toBeNull();
+    expect(sourceTooLarge("\n".repeat(MAX_SOURCE_LINES))).not.toBeNull();
+    expect(sourceTooLarge("\n".repeat(MAX_SOURCE_LINES - 1))).toBeNull();
+    expect(lineCount("a\nb\nc")).toBe(3);
+  });
+
   it("rejects garbage", async () => {
     expect(await decodeShare("#w=80&z=!!!")).toBeNull();
     expect(await decodeShare("#nothing")).toBeNull();

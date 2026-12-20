@@ -3,7 +3,8 @@ import { HEADLINE, PITCH, REPO_URL } from "./config";
 import { Paper, paperCss, pickScale } from "./paper";
 import { SLIPS, type Slip } from "./slips";
 import { decodeShare, encodeShare } from "./share";
-import { escposDownload, pngDownload, saveDownload } from "./downloads";
+import { blockReason, downloadable, escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
+import { MAX_SOURCE_CHARS, sourceTooLarge } from "./limits";
 import { AGENT_SNIPPETS } from "./agent";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -37,13 +38,25 @@ for (const s of AGENT_SNIPPETS) {
 const state = {
   width: 80 as PaperWidth,
   slip: null as Slip | null,
+  /** The latest render of the editor source. Downloads come only from this. */
   result: null as RenderResult | null,
+  /** The render on the paper. While editing it can be an older good print. */
+  shown: null as RenderResult | null,
+  /** An edit is waiting to render. Downloads stay off until it does. */
+  pending: false,
   name: "slip",
 };
+// Playback types a program while the paper prints. See playback() below.
+let playing = false;
+let finishPlayback = false;
+let playTimer = 0;
+let playSource = "";
+const job = () => ({ playing, pending: state.pending });
 
 const machine = $("#machine");
 const paper = new Paper($("#paper"));
 const editor = $<HTMLTextAreaElement>("#source");
+editor.maxLength = MAX_SOURCE_CHARS;
 const gutter = $("#gutter");
 const issuesEl = $("#issues");
 const statusEl = $("#status");
@@ -93,52 +106,70 @@ let renderSeq = 0;
 async function render(source: string, mode: "print" | "instant" | "follow", partial = false) {
   const seq = ++renderSeq;
   const width = state.width;
+  const big = sourceTooLarge(source);
+  if (big) {
+    state.result = null;
+    state.pending = false;
+    tooLarge(big);
+    return null;
+  }
   const result = await renderSlip(source, { width, partial });
   if (seq !== renderSeq) return null;
+  state.result = result;
+  state.pending = false;
+  const issues = partial ? [] : [...result.issues, ...extraBlockers(result)];
   // While editing, a broken program keeps the last good print on the paper
-  // (dimmed) instead of feeding an empty stub. Downloads stay on that print.
-  const keep = !result.ok && mode === "instant" && state.result?.ok === true && state.result.width === width;
+  // (dimmed) instead of feeding an empty stub. Downloads are off: they only
+  // ever come from state.result, the render of the current source.
+  const keep = !result.ok && mode === "instant" && state.shown?.ok === true && state.shown.width === width;
   machine.classList.toggle("stale", keep);
   if (keep) {
-    showIssues(result.issues, false);
+    showIssues(issues, false);
     statusEl.textContent += " · paper shows last good print";
+    updateProof();
     return result;
   }
-  const widthChanged = state.result?.width !== width;
-  state.result = result;
+  const widthChanged = state.shown?.width !== width;
+  state.shown = result;
   paper.show(result.bitmap, width, mode);
   if (widthChanged || mode === "print") fitPan();
   machine.dataset.width = String(width);
   $("#printer-name").textContent = `OT-${width} · 203 dpi`;
-  showIssues(partial ? [] : result.issues, partial);
+  showIssues(issues, partial);
   updateProof();
   return result;
 }
 
+/** Source over the size limits: say so, draw nothing, offer nothing. */
+function tooLarge(message: string) {
+  renderSeq++;
+  machine.classList.toggle("stale", state.shown !== null);
+  showIssues([{ severity: "error", message, line: 0, column: 0 }], false);
+  updateProof();
+}
+
 function updateProof() {
-  const r = state.result;
+  // PNG and .bin are offered only for the latest render of the current source,
+  // and only when the CLI would print it too (see downloadable()).
+  const ok = downloadable(state.result, job());
+  ($("#dl-bin") as HTMLButtonElement).disabled = !ok;
+  ($("#dl-png") as HTMLButtonElement).disabled = !ok;
+  $("#proof-bytes").textContent = ok ? `${state.result!.escpos.length.toLocaleString("en-US")} B` : (blockReason(state.result, job()) ?? "none");
+  const r = state.shown;
   const sc = paper.currentScale;
   if (!r) return;
   $("#proof-mm").textContent = `${r.heightMm.toFixed(1)} mm`;
   $("#proof-dots").textContent = `${r.bitmap.width} dots`;
-  // The renderer sends no ESC/POS bytes for a slip that is not ok, so the
-  // page offers no .bin for it either.
-  const printable = r.ok && r.escpos.length > 0;
-  $("#proof-bytes").textContent = printable ? `${r.escpos.length.toLocaleString("en-US")} B` : "none, fix errors";
-  ($("#dl-bin") as HTMLButtonElement).disabled = !printable;
   $("#proof-scale").textContent = sc.exact
     ? `1 dot = ${sc.device} px`
     : `1 dot ≈ ${sc.device.toFixed(2)} px`;
   $("#proof-scale").title = sc.exact
     ? "Each printer dot is drawn as an exact square of device pixels."
     : "Scaled to fit this screen with nearest-neighbour sampling.";
-  $("#bin-name").textContent = escposDownload(r, state.name).filename;
+  $("#bin-name").textContent = escposDownload(state.result ?? r, state.name).filename;
 }
 
 // ── Issues and gutter ────────────────────────────────────
-function lineCount() {
-  return editor.value.split("\n").length;
-}
 let issueLines = new Map<number, "bad" | "warn">();
 // Soft-wrapped editor: a hidden mirror measures each source line so the
 // line numbers stay next to the line they belong to.
@@ -147,6 +178,12 @@ mirror.className = "mirror";
 mirror.setAttribute("aria-hidden", "true");
 editor.parentElement!.append(mirror);
 function drawGutter() {
+  // Over the limits the gutter stays empty: one row per line would stall the page.
+  if (sourceTooLarge(editor.value)) {
+    mirror.replaceChildren();
+    gutter.replaceChildren();
+    return;
+  }
   const lines = editor.value.split("\n");
   const cs = getComputedStyle(editor);
   mirror.style.width = `${editor.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px`;
@@ -180,17 +217,22 @@ function showIssues(issues: RenderResult["issues"], pending = false) {
     if (i.line) issueLines.set(i.line, i.severity === "error" ? "bad" : (issueLines.get(i.line) ?? "warn"));
     const li = document.createElement("li");
     li.className = i.severity;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "issue";
     const sev = document.createElement("span");
     sev.className = "sev";
     sev.textContent = i.severity === "error" ? "ERROR" : "WARN";
     const pos = document.createElement("span");
     pos.className = "pos";
-    pos.textContent = i.line ? `L${i.line}:${i.column ?? 1}` : "";
+    pos.textContent = i.line ? `L${i.line}:${i.column ?? 1}` : "whole slip";
     const msg = document.createElement("span");
     msg.className = "msg";
     msg.textContent = i.message;
-    li.append(sev, pos, msg);
-    li.addEventListener("click", () => jumpTo(i.line, i.column));
+    row.append(sev, pos, msg);
+    if (i.line) row.addEventListener("click", () => jumpTo(i.line, i.column));
+    else row.disabled = true;
+    li.append(row);
     issuesEl.append(li);
   }
   const errors = issues.filter((i) => i.severity === "error").length;
@@ -214,32 +256,50 @@ function jumpTo(line?: number, column?: number) {
   at += Math.max(0, (column ?? 1) - 1);
   editor.focus();
   editor.setSelectionRange(at, at);
+  // Soft wrap: use the measured offset of the line, not line × line-height.
+  const rows = mirror.children;
+  const target = rows[Math.min(line, rows.length) - 1] as HTMLElement | undefined;
+  const first = rows[0] as HTMLElement | undefined;
   const lh = parseFloat(getComputedStyle(editor).lineHeight) || 20;
-  editor.scrollTop = Math.max(0, (line - 3) * lh);
+  if (target && first) editor.scrollTop = Math.max(0, target.offsetTop - first.offsetTop - 2 * lh);
 }
 
 // ── Editor ───────────────────────────────────────────────
 let editTimer = 0;
 editor.addEventListener("input", () => {
   if (playing) return;
-  drawGutter();
   state.slip = null;
   state.name = "my-slip";
   markGallery();
   clearTimeout(editTimer);
+  const big = sourceTooLarge(editor.value);
+  if (big) {
+    state.result = null;
+    state.pending = false;
+    drawGutter();
+    tooLarge(big);
+    return;
+  }
+  // Downloads go off at once and come back only with the new render.
+  state.pending = true;
+  updateProof();
+  drawGutter();
   editTimer = window.setTimeout(() => {
     void render(editor.value, "instant");
     void writeHash();
   }, 220);
 });
-editor.addEventListener("keydown", (e) => {
-  if (e.key === "Tab" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+// A paste that would pass the limits is refused before it reaches the editor.
+editor.addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  const next = editor.value.slice(0, editor.selectionStart) + text + editor.value.slice(editor.selectionEnd);
+  const big = sourceTooLarge(next);
+  if (big) {
     e.preventDefault();
-    const { selectionStart: s, selectionEnd: t } = editor;
-    editor.setRangeText("  ", s, t, "end");
-    editor.dispatchEvent(new Event("input"));
+    toast(`Paste refused. ${big}`);
   }
 });
+// Tab is not captured: it moves focus out of the editor, as everywhere else.
 
 // ── Gallery ──────────────────────────────────────────────
 const list = $("#gallery-list");
@@ -321,16 +381,17 @@ $("#reprint").addEventListener("click", () => {
   void render(editor.value, "print");
 });
 
-// ── Playback: types a recorded program while the paper prints ──
-let playing = false;
-let finishPlayback = false;
-let playTimer = 0;
+// ── Playback: types the current program while the paper prints ──
 const playBtn = $<HTMLButtonElement>("#playback");
 
+/** Ends Playback and puts the full source back in the editor, unchanged. */
 function stopPlayback() {
   if (!playing) return;
   playing = false;
   clearTimeout(playTimer);
+  editor.value = playSource;
+  drawGutter();
+  updateProof();
   editor.readOnly = false;
   playBtn.textContent = "Playback";
   $("#playback-tag").hidden = true;
@@ -341,13 +402,14 @@ async function playback() {
     finishPlayback = true;
     return;
   }
-  const slip = state.slip ?? SLIPS[0];
-  if (state.slip !== slip) {
-    state.slip = slip;
-    state.name = slip.id.replace(/^\d+-/, "");
-    markGallery();
+  // Types whatever is in the editor. Only an empty editor gets the first slip.
+  if (!editor.value.trim()) {
+    loadSlip(SLIPS[0], "instant");
   }
-  const full = slip.source;
+  clearTimeout(editTimer);
+  if (sourceTooLarge(editor.value)) return;
+  const full = editor.value;
+  playSource = full;
   playing = true;
   finishPlayback = false;
   editor.readOnly = true;
@@ -386,8 +448,13 @@ async function playback() {
 playBtn.addEventListener("click", () => void playback());
 
 // ── Downloads ────────────────────────────────────────────
-$("#dl-png").addEventListener("click", () => state.result && saveDownload(pngDownload(state.result, state.name)));
-$("#dl-bin").addEventListener("click", () => state.result?.ok && state.result.escpos.length > 0 && saveDownload(escposDownload(state.result, state.name)));
+// The click checks again: a disabled state can lag one frame behind an edit.
+$("#dl-png").addEventListener("click", () => {
+  if (downloadable(state.result, job())) saveDownload(pngDownload(state.result, state.name));
+});
+$("#dl-bin").addEventListener("click", () => {
+  if (downloadable(state.result, job())) saveDownload(escposDownload(state.result, state.name));
+});
 
 // ── Copy helpers ─────────────────────────────────────────
 const toastEl = $("#toast");
@@ -447,6 +514,16 @@ async function readHash(): Promise<boolean> {
     }
   }
   const shared = await decodeShare(location.hash);
+  if (shared && "tooLarge" in shared) {
+    stopPlayback();
+    setWidth(shared.width, false);
+    state.slip = null;
+    editor.value = "";
+    markGallery();
+    drawGutter();
+    tooLarge(shared.tooLarge);
+    return true;
+  }
   if (shared) {
     stopPlayback();
     setWidth(shared.width, false);

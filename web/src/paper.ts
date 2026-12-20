@@ -149,8 +149,7 @@ export class Paper {
   }
 
   /** Playback ended: let the paper finish and tear. */
-  finish(bitmap?: Bitmap) {
-    if (bitmap && this.bitmap) this.show(bitmap, this.paperWidth, "follow");
+  finish() {
     this.final = true;
     if (!this.raf) this.start();
   }

@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 export const HEADLINE = "Virtual Receipt Printer";
 export const PITCH =
-  "Your agent writes a short OpenUI Lang program. It prints as a paper slip on any 58 mm or 80 mm receipt printer.";
+  "Pick a slip or edit its OpenUI Lang source. See the exact bitmap for a 58 mm or 80 mm ESC/POS printer. No printer or API key required.";
 
 export const REPO_URL = "https://github.com/hemaaanth/openui-thermal";
 

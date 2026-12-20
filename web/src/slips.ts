@@ -12,7 +12,7 @@ export type Slip = { id: string; title: string; note: string; hero: boolean; sou
 const META: Record<string, { title: string; note: string; hero?: boolean }> = {
   "01-email-triage": { title: "Email triage", note: "What needs you, by when", hero: true },
   "02-morning-checklist": { title: "Morning checklist", note: "Boxes for a real pen", hero: true },
-  "03-gate-change": { title: "Gate change", note: "Live travel alert", hero: true },
+  "03-gate-change": { title: "Gate change", note: "Sample gate alert", hero: true },
   "04-incident": { title: "On-call page", note: "Sparkline and next steps" },
   "05-package": { title: "Package tracking", note: "Where it is now" },
   "06-daily-metrics": { title: "Daily numbers", note: "Chart and table" },
