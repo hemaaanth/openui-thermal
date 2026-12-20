@@ -381,3 +381,5 @@ code, pre, textarea { font-family: var(--mono); }
 }
 
 .bench, .snippet { min-width: 0; }
+.machine.stale .sheet canvas { opacity: 0.35; transition: opacity 0.2s; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
