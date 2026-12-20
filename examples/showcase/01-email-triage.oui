@@ -1,0 +1,8 @@
+root = Card([top, subject, from, Divider(), summary, Divider("Needed from you"), ask, due, Divider(), reply])
+top = Row([Badge("URGENT"), Text("Inbox triage 09:12")])
+subject = Heading("Contract redline due today")
+from = KeyValue([["From", "Priya Nair"], ["Email", "priya@example.com"], ["Received", "Mon 08:47"]])
+summary = List(["Legal moved the renewal term to 24 months", "Price cap in section 7 was removed", "Client signs at 15:00 unless you object"])
+ask = Callout("warning", "Approve or reject the redline", "Reply with one word. No reply counts as approval.")
+due = Stats([Stat("Due", "14:30"), Stat("Left", "5h 18m")])
+reply = QR("https://mail.example.com/t/8f3k2", "Scan to open and reply")
