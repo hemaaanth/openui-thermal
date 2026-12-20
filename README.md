@@ -150,6 +150,8 @@ link = QR("https://example.org/checkout", "Open checkout runbook")</pre>
 
 [Browse eight example programs](examples/showcase/), including tables with `Col` and charts with `Series`.
 
+Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80 mm specimen](docs/slips/label-specimen-80.png).
+
 ## What was tested
 
 | Check | Result |
@@ -158,15 +160,14 @@ link = QR("https://example.org/checkout", "Open checkout runbook")</pre>
 | 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
-| Automated tests | `npm test` passed 113 of 113 tests on both Node 20.20.2 and 22.24.0 at [f548845](https://github.com/hemaaanth/openui-thermal/commit/f548845b92ac3f539851820263a9313ea5d8a5c0). |
-| Pixel equality | An independent reviewer found a dot-for-dot match between the PNG, decoded ESC/POS and bitmap in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). Our separate check found the same match for 24 of 24 saved PNGs (4 basic and 8 showcase examples × 2 widths, full cut). |
+| Automated tests | `npm test` passed 118 of 118 tests on both Node 20.20.2 and 22.24.0 at [d0ac04b](https://github.com/hemaaanth/openui-thermal/commit/d0ac04b05a1cdc609e323923510913dab4804229). |
+| Pixel equality | An independent reviewer found a dot-for-dot match between the PNG, decoded ESC/POS and bitmap in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). Our separate check found the same match for 24 of 24 renders (4 basic and 8 showcase examples × 2 widths, full cut). |
 
 ## Known limits
 
 - The renderer draws text as raster dots with embedded fonts. It does not use printer-native fonts.
 - MCP skips images and prints their alternative text.
 - The main glyph range is U+0020 to U+04FF. Unsupported characters, including emoji, CJK, Arabic and Devanagari, print as replacement glyphs.
-- The small 8×16 labels use one-dot strokes. They were clear on the tested printer but may look faint on worn heads.
 - Text starts at dot 0 with no side margin. A narrower 58 mm head may clip the edges. No 58 mm printer was tested.
 - There is no printer status readback. A successful send cannot detect an empty roll or an open cover.
 - `npm run check:browser` checks for Node imports in the browser bundle. It does not run a browser.
