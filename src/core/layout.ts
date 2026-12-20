@@ -68,7 +68,9 @@ export class Layout {
         return bottom;
       }
       case "Heading":
-        return p.text(a.text, x, y, w, large);
+        return w === p.width
+          ? p.display(a.text, x, y, w)
+          : p.text(a.text, x, y, w, large);
       case "Text": {
         const standard =
           a.value != null && (a.variant === "text" || a.variant === "number");
@@ -192,7 +194,10 @@ export class Layout {
       }
       case "Stat": {
         y = p.text(a.label, x, y, w, small);
-        y = p.text(a.value, x, y + 3, w, large);
+        y =
+          printable(a.value).length * 24 <= w
+            ? p.display(a.value, x, y + 3, w)
+            : p.text(a.value, x, y + 3, w, large);
         return a.change != null ? p.text(a.change, x, y + 3, w, body) : y;
       }
       case "Progress": {

@@ -84,6 +84,9 @@ export class Paper {
         t,
       );
   }
+  display(value: unknown, x: number, y: number, w: number) {
+    return this.text(value, x, y, w, bold, "left", false, 2);
+  }
   text(
     value: unknown,
     x: number,
@@ -92,11 +95,14 @@ export class Paper {
     font = body,
     align: "left" | "right" | "center" = "left",
     invert = false,
+    scale = 1,
   ) {
     const stride = Math.ceil(font.width / 8);
-    for (const line of wrap(value, Math.floor(w / font.width))) {
-      this.reserve(y + font.height);
-      const space = w - line.length * font.width;
+    const width = font.width * scale,
+      height = font.height * scale;
+    for (const line of wrap(value, Math.floor(w / width))) {
+      this.reserve(y + height);
+      const space = w - line.length * width;
       let left =
         x +
         (align === "right"
@@ -111,6 +117,15 @@ export class Paper {
         for (let j = 0; j < font.height; j++, offset += stride)
           for (let i = 0; i < font.width; i++)
             if (font.bits.charCodeAt(offset + (i >> 3)) & (128 >> (i % 8))) {
+              if (scale === 2) {
+                this.fill(
+                  left + 2 * i,
+                  y + 2 * j,
+                  i + 1 === font.width ? 2 : 3,
+                  j + 1 === font.height ? 2 : 4,
+                );
+                continue;
+              }
               this.dot(left + i, y + j, !invert);
               // Widen vertical stems without consuming the space between cells.
               if (font !== body && font !== bold && font !== large) continue;
@@ -118,9 +133,9 @@ export class Paper {
               if (font !== body && j + 1 < font.height)
                 this.dot(left + i, y + j + 1, !invert);
             }
-        left += font.width;
+        left += width;
       }
-      y += font.height + 4;
+      y += height + 4;
     }
     return y - 4;
   }
