@@ -37,7 +37,7 @@ export function table(
   const gap = 12;
   const space = w - gap * (n - 1);
   // Switch to records if even three small characters per cell cannot fit.
-  if (space < 24 * n) {
+  if (space < 3 * small.width * n) {
     for (let r = 0; r < rowCount; r++) {
       if (r) {
         p.fill(x, y + 4, w, 1);
