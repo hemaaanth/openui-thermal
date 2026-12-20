@@ -9,10 +9,25 @@ export const MAX_SOURCE_LINES = 600;
 /** UTF-8 worst case for MAX_SOURCE_CHARS. Decompression stops past this. */
 export const MAX_SOURCE_BYTES = MAX_SOURCE_CHARS * 4;
 
-/** Counts lines without building an array; stops early once over the limit. */
+/** CRLF and lone CR become LF. Every source is normalised before it is checked or rendered. */
+export function normalizeNewlines(source: string): string {
+  return source.indexOf("\r") === -1 ? source : source.replace(/\r\n?/g, "\n");
+}
+
+/**
+ * Counts lines without building an array; stops early once over the limit.
+ * LF, CRLF and a lone CR each end one line, so CR-only text cannot slip past.
+ */
 export function lineCount(source: string, stopAt = MAX_SOURCE_LINES + 1): number {
   let n = 1;
-  for (let i = source.indexOf("\n"); i !== -1 && n < stopAt; i = source.indexOf("\n", i + 1)) n++;
+  for (let i = 0; i < source.length && n < stopAt; i++) {
+    const c = source.charCodeAt(i);
+    if (c === 10) n++;
+    else if (c === 13) {
+      n++;
+      if (source.charCodeAt(i + 1) === 10) i++;
+    }
+  }
   return n;
 }
 

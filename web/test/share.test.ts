@@ -39,6 +39,13 @@ describe("share links", () => {
     expect(lineCount("a\nb\nc")).toBe(3);
   });
 
+  it("a CR-only link over 600 lines is rejected; a short CR link loads as LF (review item 3)", async () => {
+    const big = await decodeShare(`#${await encodeShare({ source: "x" + "\r".repeat(600), width: 80 })}`);
+    expect(big && "tooLarge" in big).toBe(true);
+    const ok = await decodeShare(`#${await encodeShare({ source: "a\rb\r\nc", width: 58 })}`);
+    expect(ok).toEqual({ source: "a\nb\nc", width: 58 });
+  });
+
   it("rejects garbage", async () => {
     expect(await decodeShare("#w=80&z=!!!")).toBeNull();
     expect(await decodeShare("#nothing")).toBeNull();
