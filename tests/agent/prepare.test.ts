@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -43,5 +50,5 @@ it("runs the build with the checkout as cwd and without npm_execpath", async () 
     env: { ...process.env, _PACOTE_NO_PREPARE_: "", npm_execpath: "" },
   });
   expect(result.status).toBe(0);
-  expect(result.stdout.trim()).toBe(root);
+  expect(await realpath(result.stdout.trim())).toBe(await realpath(root));
 });

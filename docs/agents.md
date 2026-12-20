@@ -117,4 +117,6 @@ Use `openui-thermal prompt --width 58` to get the guide for a custom agent or jo
 
 ## Verification
 
+The Git-installed CLI passed an MCP handshake, tool listing, and dry run from PATH on both Node versions above.
+
 TCP was tested on loopback with real sockets and a byte-for-byte bitmap round trip. The MCP SDK client and the real Codex CLI used stdio. See the [Codex transcript and PNG](proof/unit-2/README.md). Linux USB device access and CUPS `lp` submissions used stubs only. No physical printer was used.
