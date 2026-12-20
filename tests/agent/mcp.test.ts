@@ -207,7 +207,10 @@ it("returns a preview and sends no bytes when a slip has errors, unknown compone
   const client = await connect(printer.uri);
   const specs = [
     { source: "invalid source", issue: "Expected root" },
-    { source: 'root = Card([Foo("x")])', issue: "unknown component Foo" },
+    {
+      source: 'root = Card([Foo("x")])',
+      issue: "Not printed: unknown component Foo at line 1, column 14",
+    },
     { source: "root = Card([])", issue: "Slip has no visible ink" },
   ];
   for (const { source, issue } of specs) {
@@ -217,10 +220,6 @@ it("returns a preview and sends no bytes when a slip has errors, unknown compone
     expect(status(result)).toContain(issue);
     expect(png(result)).toEqual(Buffer.from((await renderSlip(source)).png));
   }
-  const unknown = await print(client, { source: 'root = Card([Foo("x")])' });
-  expect(status(unknown)).toBe(
-    "Not printed: unknown component Foo at line 1, column 14",
-  );
   expect(printer.connections).toBe(0);
   expect(printer.jobs).toEqual([]);
 });
