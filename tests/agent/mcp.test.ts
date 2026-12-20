@@ -168,7 +168,10 @@ it("rejects slips above the height cap and copies above three before sending", a
   });
   const tall = await print(client);
   expect(tall.isError).toBe(true);
-  expect(status(tall)).toContain("Maximum slip height is 1 mm");
+  expect(status(tall)).toContain("exceeds the limit of 1 mm");
+  expect(png(tall)).toEqual(
+    Buffer.from((await renderSlip(SAMPLE, { maxHeightMm: 1 })).png),
+  );
   const copies = await print(client, { copies: 4 });
   expect(copies.isError).toBe(true);
   expect(status(copies)).toContain("Copies must be from 1 to 3");
@@ -231,6 +234,26 @@ it("refuses three copies of a 150-item slip within the per-slip limit", async ()
   expect(status(rejected)).toContain("Full budget available in 0 seconds");
   expect(printer.connections).toBe(0);
   expect(printer.jobs).toEqual([]);
+});
+
+it("honors an operator's height limit above the core default", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const items = Array.from({ length: 170 }, (_, index) => `Item ${index + 1}`);
+  const source = `root = Card([List(${JSON.stringify(items)})])`;
+  const rendered = await renderSlip(source, { maxHeightMm: 700 });
+  expect(rendered.ok).toBe(true);
+  expect(rendered.heightMm).toBeGreaterThan(600);
+
+  const client = await connect(printer.uri, {
+    OPENUI_THERMAL_MAX_HEIGHT_MM: "700",
+  });
+  const job = printer.nextJob();
+  const result = await print(client, { source });
+  expect(result.isError).toBeFalsy();
+  expect(status(result)).toContain("Check the paper length before printing");
+  await job;
+  expect(printer.jobs).toEqual([Buffer.from(rendered.escpos)]);
 });
 
 it("reserves the paper budget before a concurrent burst can send bytes", async () => {

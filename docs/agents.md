@@ -47,6 +47,7 @@ The CLI uses `--printer` first, then `OPENUI_THERMAL_PRINTER`, then this file. S
 
 `openui-thermal printers` shows the target and available CUPS queues. `openui-thermal doctor` checks the target. On TCP, use `--connect` to opt in to a connection check.
 Raw TCP confirms that the client sent bytes. It gives no confirmation that the printer printed the slip.
+`OPENUI_THERMAL_MAX_HEIGHT_MM` sets the maximum slip height for the CLI and MCP.
 
 ## Claude Code
 

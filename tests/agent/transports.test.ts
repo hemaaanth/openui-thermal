@@ -179,6 +179,36 @@ it("writes raw files and streams stdout without closing it", async () => {
   expect(stdout.writableEnded).toBe(false);
 });
 
+it("rejects a zero-length job before opening any transport", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const dir = await tempDirectory();
+  const raw = join(dir, "empty.bin");
+  const preview = join(dir, "empty.png");
+  const readdir = vi.spyOn(fs, "readdir").mockResolvedValue([]);
+  const { spawnLp } = stubLp();
+  const write = vi.fn();
+  const stdout = new Writable({ write });
+  for (const uri of [
+    printer.uri,
+    "usb://auto",
+    "cups://Desk",
+    "stdout://",
+    pathToFileURL(raw).href,
+    `emulator://${preview}`,
+  ]) {
+    await expect(
+      sendToPrinter(uri, new Uint8Array(), { spawn: spawnLp, stdout }),
+    ).rejects.toThrow("Cannot send an empty ESC/POS job.");
+  }
+  expect(printer.connections).toBe(0);
+  expect(readdir).not.toHaveBeenCalled();
+  expect(spawnLp).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  await expect(fs.stat(raw)).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(fs.stat(preview)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 it("doctor accepts a new output file and flags a directory without writing", async () => {
   const dir = await tempDirectory();
   const file = join(dir, "slip.bin");

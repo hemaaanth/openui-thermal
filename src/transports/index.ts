@@ -186,6 +186,7 @@ export async function sendToPrinter(
   options: TransportOptions = {},
 ): Promise<{ bytesSent: number; target: string }> {
   const printer = parsePrinterTarget(target);
+  if (bytes.length === 0) throw new Error("Cannot send an empty ESC/POS job.");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT;
   if (
     !Number.isInteger(timeoutMs) ||
