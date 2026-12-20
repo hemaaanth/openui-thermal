@@ -1,4 +1,4 @@
-import { body } from "./fonts.js";
+import { body, bold, large } from "./fonts.js";
 import type { Bitmap1 } from "./types.js";
 
 export function printable(value: unknown) {
@@ -110,8 +110,14 @@ export class Paper {
         let offset = idx * stride * font.height;
         for (let j = 0; j < font.height; j++, offset += stride)
           for (let i = 0; i < font.width; i++)
-            if (font.bits.charCodeAt(offset + (i >> 3)) & (128 >> (i % 8)))
+            if (font.bits.charCodeAt(offset + (i >> 3)) & (128 >> (i % 8))) {
               this.dot(left + i, y + j, !invert);
+              // Widen vertical stems without consuming the space between cells.
+              if (font !== body && font !== bold && font !== large) continue;
+              if (i + 1 < font.width) this.dot(left + i + 1, y + j, !invert);
+              if (font !== body && j + 1 < font.height)
+                this.dot(left + i, y + j + 1, !invert);
+            }
         left += font.width;
       }
       y += font.height + 4;

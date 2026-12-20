@@ -1,3 +1,6 @@
+import { image, qr } from "./media.js";
+import { plot } from "./plot.js";
+import { table } from "./table.js";
 import { isElementNode } from "@openuidev/lang-core";
 import { body, bold, small, large } from "./fonts.js";
 import { Paper, printable, wrap } from "./paper.js";
@@ -164,6 +167,123 @@ export class Layout {
             "center",
           ) + 2
         );
+      }
+      case "Table":
+        return table(p, x, y, w, array(a.columns), array(a.rows));
+      case "QR":
+        return qr(p, x, y, w, String(a.data ?? ""), a.caption);
+      case "Image": {
+        const bottom = await image(
+          p,
+          x,
+          y,
+          w,
+          String(a.src ?? a.alt ?? ""),
+          this.options,
+          this.deadline,
+        );
+        if (bottom !== null) return bottom;
+        this.issues.push({
+          severity: "warning",
+          component: "Image",
+          message: "Image unavailable. Printed alternative text.",
+        });
+        return p.text("[Image] " + printable(a.alt), x, y, w, small);
+      }
+      case "Stat": {
+        y = p.text(a.label, x, y, w, small);
+        y = p.text(a.value, x, y + 3, w, large);
+        return a.change != null ? p.text(a.change, x, y + 3, w, body) : y;
+      }
+      case "Progress": {
+        const max = Number(a.max ?? 100),
+          v = Number(a.value);
+        if (!(max > 0 && Number.isFinite(v)))
+          throw Error("Invalid progress value or maximum");
+        const fraction = Math.min(1, Math.max(0, v / max));
+        y =
+          p.text(
+            printable(a.label) + "  " + Math.round(fraction * 100) + "%",
+            x,
+            y,
+            w,
+            bold,
+          ) + 6;
+        p.frame(x, y, w, 18);
+        p.fill(x + 4, y + 4, Math.round((w - 8) * fraction), 10);
+        return y + 18;
+      }
+      case "Sparkline":
+        return plot(p, x, y, w, array(a.values));
+      case "Chart": {
+        if (a.title) y = p.text(a.title, x, y, w, bold) + 10;
+        const series = array(a.series);
+        const sets =
+          typeof series[0] === "number"
+            ? [{ values: series }]
+            : series.map(fields);
+        for (const [i, set] of sets.entries()) {
+          if (i) y += 14;
+          if (set.name) y = p.text(set.name, x, y, w, small) + 6;
+          y = plot(
+            p,
+            x,
+            y,
+            w,
+            array(set.values),
+            array(a.labels),
+            a.type === "bar",
+          );
+        }
+        return y;
+      }
+      case "Timeline": {
+        const items = array(a.items);
+        let prev = y;
+        for (const [i, item] of items.entries()) {
+          const { time, title, description } = fields(item);
+          if (i) y += 14;
+          if (i) p.fill(x + 5, prev + 7, 2, y - prev);
+          p.fill(x + 1, y + 3, 10, 10);
+          p.fill(x + 3, y + 1, 6, 14);
+          prev = y;
+          y = p.text(time, x + 24, y, w - 24, small) + 2;
+          y = p.text(title, x + 24, y, w - 24, bold);
+          if (description) y = p.text(description, x + 24, y + 2, w - 24, body);
+        }
+        return y;
+      }
+      case "Callout": {
+        if (a.visible === false) return y;
+        const top = y;
+        const critical = a.variant === "error" || a.variant === "critical";
+        const warning = a.variant === "warning";
+        const inset = warning ? 16 : 12;
+        const inside = w - 2 * inset;
+        y += inset;
+        if (critical) {
+          for (const line of wrap(a.title, Math.floor(inside / 12))) {
+            p.fill(x + 4, y - 5, w - 8, 34);
+            p.text(line, x + inset, y, inside, bold, "left", true);
+            y += 38;
+          }
+          y -= 8;
+        } else {
+          y = p.text(
+            (warning ? "! " : a.variant === "success" ? "OK  " : "") +
+              printable(a.title),
+            x + inset,
+            y,
+            inside,
+            bold,
+          );
+        }
+        if (a.description) y = p.text(a.description, x + inset, y + 6, inside);
+        y += inset;
+        p.frame(x, top, w, y - top, critical ? 3 : 2);
+        if (warning) p.frame(x + 5, top + 5, w - 10, y - top - 10);
+        if (a.variant === "success") p.fill(x + 4, top + 4, 3, y - top - 8);
+        return y;
       }
       default:
         return p.text("[" + node.typeName + "]", x, y, w, small);

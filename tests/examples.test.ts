@@ -1,3 +1,4 @@
+import { loadImage } from "../examples/basic/image-loader.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { PNG } from "pngjs";
 import { describe, it, expect } from "vitest";
@@ -11,7 +12,7 @@ for (const file of readdirSync("examples/basic").filter((f) =>
       "matches the golden PNG and printer pixels at %i mm",
       async (width) => {
         const source = readFileSync("examples/basic/" + file, "utf8");
-        const r = await renderSlip(source, { width });
+        const r = await renderSlip(source, { width, loadImage });
         expect(r.issues).toEqual([]);
         expect(r.ok).toBe(true);
         expect(r.bitmap.width).toBe(PAPER[width].dots);
@@ -33,3 +34,10 @@ for (const file of readdirSync("examples/basic").filter((f) =>
     );
   });
 }
+
+import jsQR from "jsqr";
+it.each([58, 80])("scans the %i mm alert PNG", (width) => {
+  const png = PNG.sync.read(readFileSync("docs/slips/alert-" + width + ".png"));
+  const result = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+  expect(result?.data).toBe("https://example.org/checkout");
+});

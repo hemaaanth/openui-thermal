@@ -1,0 +1,1 @@
+root = Card([Badge("SERVICE ALERT"), Heading("Checkout latency"), Callout("critical", "Above 800 ms", "Inspect payment requests before the next release."), Stats([Stat("P95 / NOW", "921 ms"), Stat("15 MIN AGO", "318 ms")]), Sparkline([318,296,313,415,409,389,605,663,865,804,920,921]), Divider("RUNBOOK", "double"), QR("https://example.org/checkout", "Open checkout runbook")])
