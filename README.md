@@ -158,7 +158,7 @@ link = QR("https://example.org/checkout", "Open checkout runbook")</pre>
 | 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
-| Automated tests | `npm test` passed 110 of 110 tests on both Node 20.20.2 and 22.24.0 at [3afbf12](https://github.com/hemaaanth/openui-thermal/commit/3afbf12bd630ae557188b3707ae5d15880981f4f). |
+| Automated tests | `npm test` passed 113 of 113 tests on both Node 20.20.2 and 22.24.0 at [f548845](https://github.com/hemaaanth/openui-thermal/commit/f548845b92ac3f539851820263a9313ea5d8a5c0). |
 | Pixel equality | An independent reviewer found a dot-for-dot match between the PNG, decoded ESC/POS and bitmap in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). Our separate check found the same match for 24 of 24 saved PNGs (4 basic and 8 showcase examples × 2 widths, full cut). |
 
 ## Known limits
