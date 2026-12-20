@@ -51,24 +51,29 @@ export type Scale = {
 };
 
 /**
- * Pick the display scale. Prefer a whole number of device pixels per dot, so each
- * dot is drawn as an exact square. The scale is chosen for 80 mm paper and reused
- * for 58 mm, so the narrow paper looks narrower, as it is.
+ * Pick the display scale. The rule: never shrink the paper below one CSS px per
+ * dot, and always draw each dot as a whole number of device pixels. On a screen
+ * narrower than the paper, the paper keeps this scale and pans sideways inside
+ * the stage instead of shrinking into unreadable text.
  */
 export function pickScale(availableCss: number, dpr: number): Scale {
   const paperDots = 640; // 80 mm paper: 576 printable dots plus 4 mm blank margins
-  const printDots = 576;
-  const cap = Math.min(availableCss - 16, 700);
-  // 1. Whole paper fits, margins and all.
-  const k1 = Math.floor((cap * dpr) / paperDots);
-  if (k1 >= 1 && (k1 / dpr) * paperDots >= cap * 0.8) return { css: k1 / dpr, device: k1, exact: true };
-  // 2. Printable area fits; the blank margins run off the screen edge (phones).
-  const k2 = Math.floor((availableCss * dpr) / printDots);
-  if (k2 > k1 && (k2 / dpr) * printDots >= cap * 0.8) return { css: k2 / dpr, device: k2, exact: true };
-  if (k1 >= 1 && (k1 / dpr) * paperDots >= cap * 0.6) return { css: k1 / dpr, device: k1, exact: true };
-  // 3. Nothing whole fits: scale to fit, nearest neighbour.
-  const css = cap / paperDots;
-  return { css, device: css * dpr, exact: false };
+  const cap = availableCss - 16;
+  // Whole CSS px per dot, at least 1.
+  const n = Math.max(1, Math.floor(cap / paperDots));
+  const device = n * dpr;
+  if (Number.isInteger(device)) return { css: n, device, exact: true };
+  // Fractional DPR (for example 1.25 or 1.5): round to whole device px. Round up
+  // when the larger paper still fits, otherwise down, but never below 1 device px.
+  const up = Math.ceil(device);
+  if ((up / dpr) * paperDots <= cap) return { css: up / dpr, device: up, exact: true };
+  const down = Math.max(1, Math.floor(device));
+  return { css: down / dpr, device: down, exact: true };
+}
+
+/** Whole paper (printable dots plus blank margins) in CSS px at this scale. */
+export function paperCss(width: 58 | 80, scale: Scale) {
+  return (width === 58 ? 384 + 80 : 576 + 64) * scale.css;
 }
 
 type Mode = "print" | "instant" | "follow";
@@ -196,7 +201,7 @@ export class Paper {
     const b = this.bitmap;
     const dotsWide = b ? b.width : this.paperWidth === 58 ? 384 : 576;
     const marginDots = this.paperWidth === 58 ? 40 : 32; // (58-48)/2 mm and (80-72)/2 mm
-    const root = (this.el.parentElement ?? this.el).style;
+    const root = ((this.el.closest(".machine") as HTMLElement | null) ?? this.el).style;
     root.setProperty("--dot-scale", String(s));
     root.setProperty("--paper-w", `${(dotsWide + 2 * marginDots) * s}px`);
     root.setProperty("--margin", `${marginDots * s}px`);

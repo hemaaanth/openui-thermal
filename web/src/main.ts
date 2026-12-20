@@ -1,10 +1,10 @@
 import { renderSlip, getSystemPrompt, type RenderResult, type PaperWidth } from "../../src/index";
 import { HEADLINE, PITCH, REPO_URL } from "./config";
-import { Paper, pickScale } from "./paper";
+import { Paper, paperCss, pickScale } from "./paper";
 import { SLIPS, type Slip } from "./slips";
 import { decodeShare, encodeShare } from "./share";
 import { escposDownload, pngDownload, saveDownload } from "./downloads";
-import { AGENT_DOCS_READY, CLI_LABEL, CLI_SNIPPET, MCP_LABEL, MCP_SNIPPET } from "./agent";
+import { AGENT_SNIPPETS } from "./agent";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -12,10 +12,26 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 $("#headline").textContent = HEADLINE;
 $("#pitch").textContent = PITCH;
 ($("#repo-link") as HTMLAnchorElement).href = REPO_URL;
-$("#mcp-label").textContent = MCP_LABEL;
-$("#cli-label").textContent = CLI_LABEL;
-$("#mcp-snippet").textContent = MCP_SNIPPET + (AGENT_DOCS_READY ? "" : "\n// placeholder: final text comes from docs/agents.md");
-$("#cli-snippet").textContent = CLI_SNIPPET + (AGENT_DOCS_READY ? "" : "\n# placeholder: final text comes from docs/agents.md");
+for (const s of AGENT_SNIPPETS) {
+  const box = document.createElement("div");
+  box.className = "snippet";
+  const head = document.createElement("div");
+  head.className = "snippet-head";
+  const label = document.createElement("span");
+  label.textContent = s.label;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn ghost small";
+  btn.dataset.copy = s.id;
+  btn.textContent = "Copy";
+  const pre = document.createElement("pre");
+  const code = document.createElement("code");
+  code.textContent = s.text;
+  pre.append(code);
+  head.append(label, btn);
+  box.append(head, pre);
+  $("#snippets").append(box);
+}
 
 // ── State ────────────────────────────────────────────────
 const state = {
@@ -43,6 +59,25 @@ function availableWidth() {
 function applyScale() {
   paper.setScale(pickScale(availableWidth(), window.devicePixelRatio || 1));
   updateProof();
+  fitPan();
+}
+
+// ── Pan ──────────────────────────────────────────────────
+// The paper keeps whole device px per dot. When it is wider than the stage it
+// pans inside #pan. On a fresh print, start at the left edge of the printed area
+// (80 mm on a phone), or centred when only the blank margins overflow (58 mm).
+const pan = $("#pan");
+function fitPan() {
+  const sc = paper.currentScale;
+  const over = paperCss(state.width, sc) - pan.clientWidth;
+  const margin = (state.width === 58 ? 40 : 32) * sc.css;
+  pan.scrollLeft = over > 0 ? Math.min(margin, over / 2) : 0;
+  const printable = (state.width === 58 ? 384 : 576) * sc.css;
+  $("#pan-hint").hidden = printable <= pan.clientWidth;
+}
+/** True when 80 mm printed area cannot show at its scale without panning. */
+function narrowScreen() {
+  return 576 * paper.currentScale.css > pan.clientWidth;
 }
 let lastDpr = window.devicePixelRatio;
 new ResizeObserver(() => applyScale()).observe($(".stage"));
@@ -69,8 +104,10 @@ async function render(source: string, mode: "print" | "instant" | "follow", part
     statusEl.textContent += " · paper shows last good print";
     return result;
   }
+  const widthChanged = state.result?.width !== width;
   state.result = result;
   paper.show(result.bitmap, width, mode);
+  if (widthChanged || mode === "print") fitPan();
   machine.dataset.width = String(width);
   $("#printer-name").textContent = `OT-${width} · 203 dpi`;
   showIssues(partial ? [] : result.issues, partial);
@@ -376,7 +413,7 @@ async function copy(text: string, done: string) {
 }
 document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => {
   b.addEventListener("click", () =>
-    copy(b.dataset.copy === "mcp" ? MCP_SNIPPET : CLI_SNIPPET, "Copied"),
+    copy(AGENT_SNIPPETS.find((s) => s.id === b.dataset.copy)?.text ?? "", "Copied"),
   );
 });
 const guide = getSystemPrompt({ width: 80 });
@@ -397,7 +434,9 @@ $("#share").addEventListener("click", async () => {
 
 async function readHash(): Promise<boolean> {
   const params = new URLSearchParams(location.hash.slice(1));
-  const width = params.get("w") === "58" ? 58 : 80;
+  // No width in the link: keep the default for this screen.
+  const w = params.get("w");
+  const width: PaperWidth = w === "58" ? 58 : w === "80" ? 80 : state.width;
   const id = params.get("slip");
   if (id) {
     const slip = SLIPS.find((s) => s.id === id);
@@ -425,4 +464,7 @@ window.addEventListener("hashchange", () => void readHash());
 
 // ── Boot ─────────────────────────────────────────────────
 applyScale();
+// Phones default to 58 mm: 384 dots show whole at 1 CSS px per dot. 80 mm stays
+// one tap away and pans at the same exact scale.
+if (narrowScreen()) setWidth(58, false);
 if (!(await readHash())) loadSlip(SLIPS[0], "print");

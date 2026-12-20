@@ -232,9 +232,21 @@ code, pre, textarea { font-family: var(--mono); }
   color: var(--paper); background: var(--signal); padding: 5px 7px; border-radius: 4px;
 }
 
-.paper {
+/* The paper never shrinks below 1 CSS px per dot. When it is wider than the
+   stage, it pans sideways inside this strip; the page itself never scrolls sideways. */
+.pan {
   position: relative; z-index: 1;
+  align-self: stretch;
+  display: grid;
   margin-top: -12px; /* emerge from under the slot */
+  padding-bottom: 18px; /* room for the paper shadow inside the scroll box */
+  overflow-x: auto; overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.paper {
+  position: relative;
+  margin-inline: auto;
   width: var(--paper-w, 320px);
   filter: drop-shadow(0 1px 0 rgba(0,0,0,0.06)) drop-shadow(0 10px 14px rgba(40,30,20,0.16));
   cursor: default;
@@ -277,6 +289,7 @@ code, pre, textarea { font-family: var(--mono); }
   visibility: hidden;
 }
 .machine.is-printing .skip { visibility: visible; }
+.pan-hint { margin: -6px 0 10px; padding: 0 16px; font: 500 12px/1.4 var(--mono); color: var(--muted); text-align: center; }
 
 /* ── Proof strip ────────────────────────────────────── */
 .proof {
