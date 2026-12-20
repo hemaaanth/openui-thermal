@@ -1,10 +1,10 @@
-import { spawn } from "node:child_process";
+import { ChildProcess } from "node:child_process";
 import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Writable } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { bitmapToPng, decodeEscpos, renderSlip } from "../../src/index.js";
@@ -12,7 +12,11 @@ import {
   readPrinterConfig,
   selectPrinter,
 } from "../../src/transports/config.js";
-import { checkPrinter, sendToPrinter } from "../../src/transports/index.js";
+import {
+  checkPrinter,
+  sendToPrinter,
+  type TransportOptions,
+} from "../../src/transports/index.js";
 import { parsePrinterTarget } from "../../src/transports/target.js";
 import { fakePrinter, SAMPLE } from "./printer.js";
 
@@ -125,6 +129,9 @@ it("validates IPv6, preserves queue case and decodes paths", () => {
     kind: "usb",
     path: "/dev/usb/lp2",
   });
+  expect(() => parsePrinterTarget("tcp://a_b:9100")).toThrow(
+    "Invalid TCP host: a_b.",
+  );
 });
 
 it("chooses explicit, environment, then config, and returns no target when unset", async () => {
@@ -202,48 +209,47 @@ it.skipIf(process.platform !== "linux")(
   },
 );
 
+function stubLp(exitCode = 0) {
+  const stdin = new PassThrough();
+  const stderr = new PassThrough();
+  const child = Object.assign(new ChildProcess(), { stdin, stderr });
+  const chunks: Buffer[] = [];
+  stdin.on("data", (chunk) => chunks.push(chunk));
+  stdin.on("end", () => {
+    stderr.end(exitCode ? "queue unavailable" : undefined);
+    child.emit("close", exitCode, null);
+  });
+  return {
+    chunks,
+    spawnLp: vi.fn<NonNullable<TransportOptions["spawn"]>>(() => child),
+  };
+}
+
 it.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
-  "gives raw bytes and fixed arguments to a stub lp process",
+  "passes a CUPS queue with shell characters as one argument and preserves every byte",
   async () => {
-    const path = join(await tempDirectory(), "captured.bin");
-    const spawnLp = vi.fn<typeof spawn>((_command, _args, options) =>
-      spawn(
-        process.execPath,
-        [
-          "-e",
-          'process.stdin.pipe(require("node:fs").createWriteStream(process.argv[1]))',
-          path,
-        ],
-        options,
-      ),
-    );
+    const { chunks, spawnLp } = stubLp();
+    const queue = "Front_Desk;$(stub)`stub`";
     const bytes = Buffer.alloc(60_000, 33);
-    await sendToPrinter("cups://Front_Desk", bytes, { spawn: spawnLp });
+    await sendToPrinter(`cups://${encodeURIComponent(queue)}`, bytes, {
+      spawn: spawnLp,
+    });
     expect(spawnLp).toHaveBeenCalledWith(
       "lp",
-      ["-d", "Front_Desk", "-o", "raw", "--", "-"],
+      ["-d", queue, "-o", "raw", "--", "-"],
       {
         stdio: ["pipe", "ignore", "pipe"],
         timeout: 5000,
       },
     );
-    expect(await fs.readFile(path)).toEqual(bytes);
+    expect(Buffer.concat(chunks)).toEqual(bytes);
   },
 );
 
 it.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
   "reports the stubbed lp process's queue error",
   async () => {
-    const spawnLp = vi.fn<typeof spawn>((_command, _args, options) =>
-      spawn(
-        process.execPath,
-        [
-          "-e",
-          'process.stderr.write("queue unavailable"); process.exitCode = 1',
-        ],
-        options,
-      ),
-    );
+    const { spawnLp } = stubLp(1);
     await expect(
       sendToPrinter("cups://Front_Desk", new Uint8Array([1]), {
         spawn: spawnLp,

@@ -8,8 +8,10 @@ import {
   CallToolResultSchema,
   type CallToolResult,
 } from "@modelcontextprotocol/sdk/types.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { decodeEscpos, getSystemPrompt, renderSlip } from "../../src/index.js";
+import { printIssues } from "../../src/cli/format.js";
+import { paperBudget } from "../../src/mcp/paper-budget.js";
 import { fakePrinter, SAMPLE } from "./printer.js";
 
 const cli = fileURLToPath(new URL("../../src/cli/index.ts", import.meta.url));
@@ -63,14 +65,29 @@ it("lists tools with a usable component reference and serves the same full guide
     "get_print_guide",
   ]);
   expect(tools[0].description).toContain("Card(children:");
-  expect(tools[0].description).toContain("Checklist(");
+  for (const component of ["Text", "Checklist"]) {
+    const signature = getSystemPrompt()
+      .split("\n")
+      .find((line) => line.startsWith(`${component}(`));
+    expect(signature).toContain(" — ");
+    expect(tools[0].description).toContain(signature);
+  }
   expect(tools[0].description).toContain("Example: root = Card(");
   expect(tools[0].description?.length).toBeLessThan(getSystemPrompt().length);
+  expect(tools[0].description).toContain("Images are skipped over MCP");
+  expect(tools[0].annotations).toEqual({
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  });
+  expect(tools[1].annotations?.readOnlyHint).toBe(true);
 
   const guide = CallToolResultSchema.parse(
     await client.callTool({ name: "get_print_guide" }),
   );
   expect(status(guide)).toContain("58 mm and 80 mm");
+  expect(status(guide)).toContain("Images are skipped over MCP");
   expect(status(guide)).toContain(getSystemPrompt());
   const { resources } = await client.listResources();
   expect(resources.map((resource) => resource.uri)).toEqual([
@@ -98,7 +115,9 @@ it("returns an image on dry-run without opening a socket, then sends actual rast
   const result = await print(client, { width: 58 });
   await job;
   expect(result.isError).toBeFalsy();
-  expect(status(result)).toContain(`Printed 1 copy to ${printer.uri}`);
+  expect(status(result)).toContain(
+    `Sent ${rendered.escpos.length} bytes to ${printer.uri}`,
+  );
   expect(png(result)).toEqual(Buffer.from(rendered.png));
   expect(printer.jobs).toEqual([Buffer.from(rendered.escpos)]);
   expect(decodeEscpos(printer.jobs[0]).bitmap).toEqual(rendered.bitmap);
@@ -135,7 +154,9 @@ it("saves every requested raw file copy in order", async () => {
   const result = await print(client, { copies: 3 });
   const bytes = (await renderSlip(SAMPLE)).escpos;
   expect(result.isError).toBeFalsy();
-  expect(status(result)).toContain("Saved 3 copies");
+  expect(status(result)).toContain(
+    `Sent ${bytes.length * 3} bytes to ${pathToFileURL(file).href}`,
+  );
   expect(await readFile(file)).toEqual(Buffer.concat([bytes, bytes, bytes]));
 });
 
@@ -168,8 +189,89 @@ it("charges each copy against the rate limit before concurrent tool calls send b
   expect(results.filter((result) => result.isError)).toHaveLength(1);
   expect(status(error!)).toContain("Rate limit is 3 copies per minute");
   const rendered = Buffer.from((await renderSlip(SAMPLE)).escpos);
+  await vi.waitFor(() => expect(printer.jobs).toHaveLength(2));
   expect(printer.jobs).toEqual([rendered, rendered]);
   expect(
     (await print(client, { copies: 3, dry_run: true })).isError,
   ).toBeFalsy();
+});
+
+it("returns a preview and sends no bytes when a slip has errors, unknown components, or no ink", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const client = await connect(printer.uri);
+  const specs = [
+    { source: "invalid source", issue: "Expected root" },
+    { source: 'root = Card([Foo("x")])', issue: "Unknown component Foo" },
+    { source: "root = Card([])", issue: "Slip has no visible ink" },
+  ];
+  for (const { source, issue } of specs) {
+    const result = await print(client, { source });
+    expect(result.isError).toBe(true);
+    expect(status(result)).toMatch(/Line \d+, column \d+:/);
+    expect(status(result)).toContain(issue);
+    expect(png(result)).toEqual(Buffer.from((await renderSlip(source)).png));
+  }
+  expect(printer.connections).toBe(0);
+  expect(printer.jobs).toEqual([]);
+});
+
+it("refuses three copies of a 150-item slip within the per-slip limit", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const client = await connect(printer.uri);
+  const items = Array.from({ length: 150 }, (_, index) => `Item ${index + 1}`);
+  const source = `root = Card([List(${JSON.stringify(items)})])`;
+  const rendered = await renderSlip(source);
+  expect(rendered.heightMm).toBeLessThan(600);
+  expect(rendered.heightMm * 3).toBeGreaterThan(1500);
+  const rejected = await print(client, { source, copies: 3 });
+  expect(rejected.isError).toBe(true);
+  expect(status(rejected)).toContain("1500.0 mm left");
+  expect(status(rejected)).toContain("Full budget available in 0 seconds");
+  expect(printer.connections).toBe(0);
+  expect(printer.jobs).toEqual([]);
+});
+
+it("reserves the paper budget before a concurrent burst can send bytes", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const { heightMm, escpos } = await renderSlip(SAMPLE);
+  const client = await connect(printer.uri, {
+    OPENUI_THERMAL_MAX_MM_PER_MIN: String(Math.ceil(2 * heightMm)),
+  });
+  const results = await Promise.all(
+    Array.from({ length: 4 }, () => print(client, { copies: 2 })),
+  );
+  const refused = results.filter((result) => result.isError);
+  expect(refused).toHaveLength(3);
+  for (const result of refused) {
+    expect(status(result)).toMatch(
+      /mm left.*Enough paper budget frees in \d+ seconds/,
+    );
+  }
+  await vi.waitFor(() => expect(printer.jobs).toHaveLength(2));
+  expect(printer.connections).toBe(2);
+  expect(printer.jobs).toEqual([Buffer.from(escpos), Buffer.from(escpos)]);
+});
+
+it("counts down until enough millimetres expire in the rolling window", () => {
+  const reserve = paperBudget(20, 10);
+  expect(reserve(6, 1, 0)).toBeUndefined();
+  expect(reserve(8, 1, 5_000)).toBeUndefined();
+  expect(reserve(10, 1, 10_000)).toContain(
+    "Enough paper budget frees in 50 seconds",
+  );
+  expect(reserve(10, 1, 60_000)).toBeUndefined();
+});
+
+it("rejects a zero-length ESC/POS job even when the bitmap has ink", async () => {
+  const rendered = await renderSlip(SAMPLE);
+  expect(rendered.bitmap.data.some(Boolean)).toBe(true);
+  expect(
+    printIssues({ ...rendered, escpos: new Uint8Array() })[0],
+  ).toMatchObject({
+    severity: "error",
+    message: "Slip has no ESC/POS bytes.",
+  });
 });

@@ -117,6 +117,42 @@ it("exits 1 on slip errors with line and column, and writes no raw bytes", async
   expect(result.stdout).toHaveLength(0);
 });
 
+it("does not send error, unknown-component, or blank slips to a configured printer", async () => {
+  const printer = await fakePrinter();
+  onTestFinished(printer.close);
+  const sources = [
+    "invalid source",
+    'root = Card([Foo("x")])',
+    "root = Card([])",
+  ];
+  const results = await Promise.all(
+    sources.map((source) =>
+      run(["print", "-", "--printer", printer.uri], source),
+    ),
+  );
+  expect(results.map(({ code }) => code)).toEqual([1, 1, 1]);
+  expect(results[1].stderr).toContain(
+    "Line 1, column 14: warning: Unknown component Foo",
+  );
+  expect(results[2].stderr).toContain("Slip has no visible ink");
+  expect(printer.connections).toBe(0);
+  expect(printer.jobs).toEqual([]);
+});
+
+it("uses an explicit printer even when the current config file is broken", async () => {
+  const config = join(temp, ".config", "openui-thermal");
+  await mkdir(config, { recursive: true });
+  await writeFile(join(config, "config.json"), "{");
+  const selected = await run(["print", "-", "--printer", "stdout://"], SAMPLE);
+  expect(selected.code).toBe(0);
+  expect(selected.stdout).toEqual(
+    Buffer.from((await renderSlip(SAMPLE)).escpos),
+  );
+  expect((await run(["print", "-"], SAMPLE)).stderr).toContain(
+    "Cannot read printer config",
+  );
+});
+
 it("exits 2 on transport errors and bad options", async () => {
   const printer = await fakePrinter();
   await printer.close();

@@ -9,14 +9,18 @@ import {
   renderSlip,
   type PaperWidth,
 } from "../index.js";
-import { readPrinterConfig, selectPrinter } from "../transports/config.js";
+import {
+  readPrinterConfig,
+  selectPrinter,
+  type PrinterConfig,
+} from "../transports/config.js";
 import {
   checkPrinter,
   listPrinterQueues,
   sendToPrinter,
 } from "../transports/index.js";
 import { parsePrinterTarget } from "../transports/target.js";
-import { formatIssue } from "./format.js";
+import { formatIssue, printIssues } from "./format.js";
 
 const help = `Usage:
   openui-thermal print <file|-> [--printer <uri>] [--width 58|80]
@@ -123,7 +127,10 @@ async function run(): Promise<number> {
     return 0;
   }
 
-  const config = await readPrinterConfig();
+  const config = await readPrinterConfig().catch<PrinterConfig>((error) => {
+    if (values.printer === undefined) throw error;
+    return {};
+  });
   const width = parseWidth(values.width) ?? config.width;
   if (command === "prompt") {
     console.log(getSystemPrompt({ width }));
@@ -173,12 +180,17 @@ async function run(): Promise<number> {
   const source =
     file === "-" ? await text(process.stdin) : await readFile(file, "utf8");
   const result = await renderSlip(source, { width, cut, feedLines });
+  const previewOnly = command === "preview" || values["dry-run"];
+  const blockingIssues = previewOnly ? [] : printIssues(result);
   for (const issue of result.issues) console.error(formatIssue(issue));
-  if (!result.ok) return 1;
+  for (const issue of blockingIssues) {
+    if (!result.issues.includes(issue)) console.error(formatIssue(issue));
+  }
+  if (!result.ok || blockingIssues.length > 0) return 1;
 
   const out = values.out ?? "slip.png";
   const length = `${result.heightMm.toFixed(1)} mm`;
-  if (command === "preview" || values["dry-run"]) {
+  if (previewOnly) {
     await writeFile(
       out,
       scale === undefined ? result.png : bitmapToPng(result.bitmap, { scale }),

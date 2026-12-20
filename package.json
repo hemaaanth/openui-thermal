@@ -20,9 +20,10 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "node -e \"process.env.DO_NOT_TRACK='1'; require('typescript/lib/tsc')\"",
+    "build": "node scripts/build.mjs",
     "test": "DO_NOT_TRACK=1 vitest run",
     "check:browser": "DO_NOT_TRACK=1 node scripts/check-browser.mjs",
+    "check:package": "node scripts/check-package.mjs",
     "render:examples": "DO_NOT_TRACK=1 tsx scripts/render-examples.ts",
     "prepare": "node scripts/prepare.mjs"
   },

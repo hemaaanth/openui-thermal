@@ -46,6 +46,7 @@ The CLI uses `--printer` first, then `OPENUI_THERMAL_PRINTER`, then this file. S
 | Raw stdout | `stdout://` with the CLI.                                                        |
 
 `openui-thermal printers` shows the target and available CUPS queues. `openui-thermal doctor` checks the target. On TCP, use `--connect` to opt in to a connection check.
+Raw TCP confirms that the client sent bytes. It gives no confirmation that the printer printed the slip.
 
 ## Claude Code
 
@@ -97,7 +98,13 @@ For OpenClaw, choose **Stdio** in **Settings → MCP** and enter the command and
 
 For BB, configure the underlying Codex or Claude Code client on the machine that will print. BB's shared MCP connections accept HTTP servers.
 
-The `get_print_guide` tool and `openui-thermal://guide` resource return the full guide. `print_openui` takes `source` and optional `width`, `dry_run`, and `copies`. It returns the PNG and reports the target and slip length. Errors include any line and column reported by the renderer. The server caps copies at three per call and defaults to 600 mm per slip and ten copies per minute per server process. Set `OPENUI_THERMAL_MAX_HEIGHT_MM` or `OPENUI_THERMAL_PRINTS_PER_MINUTE` on the server to change those two limits.
+The `get_print_guide` tool and `openui-thermal://guide` resource return the full guide. `print_openui` returns a PNG and reports the target and slip length. Render errors include any line and column reported by the renderer. A print request with errors, unknown components, or no printable content returns a preview without sending bytes.
+
+The server caps copies at three per call. It defaults to 600 mm per slip, ten print jobs in a rolling 60 seconds, and 1500 mm of paper in the same window. Each copy counts as one job and uses its full slip height. Limits apply per server process. The operator can set `OPENUI_THERMAL_MAX_HEIGHT_MM`, `OPENUI_THERMAL_PRINTS_PER_MINUTE`, and `OPENUI_THERMAL_MAX_MM_PER_MIN` in the server environment.
+
+## Trust model
+
+The MCP caller controls only `source`, `width`, `dry_run`, and `copies`. The operator controls the printer target and any file path in it. `emulator://rel.png` uses a path relative to the server's working directory.
 
 ## Cron
 

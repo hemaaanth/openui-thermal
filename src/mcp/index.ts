@@ -9,13 +9,15 @@ import {
   getSystemPrompt,
   renderSlip,
 } from "../index.js";
-import { formatIssue } from "../cli/format.js";
+import { formatIssue, printIssues } from "../cli/format.js";
 import { readPrinterConfig, selectPrinter } from "../transports/config.js";
 import { sendToPrinter } from "../transports/index.js";
 import { parsePrinterTarget } from "../transports/target.js";
+import { paperBudget } from "./paper-budget.js";
 
-const WINDOW_MS = 60_000;
 const MAX_COPIES = 3;
+const IMAGE_GUIDANCE =
+  "Images are skipped over MCP. Image components render their alternative text.";
 
 function limit(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -32,8 +34,7 @@ function toolDescription(guide: string): string {
   const signatures = sections
     .find((section) => section.startsWith("Component Signatures\n"))
     ?.split("\n")
-    .filter((line) => /^[A-Z]\w*\(/.test(line))
-    .map((line) => line.split(" — ")[0]);
+    .filter((line) => /^[A-Z]\w*\(/.test(line));
   const example = sections
     .find((section) => section.startsWith("Examples\n"))
     ?.split("\n")
@@ -42,6 +43,7 @@ function toolDescription(guide: string): string {
   return [
     "Print a high-priority, glanceable slip when the person wants it on paper. Use dry_run for a preview.",
     "Write a static OpenUI Lang 1.3.0 program with one assignment per line. Start with root = Card([...]). Use positional arguments and short, plain text.",
+    IMAGE_GUIDANCE,
     ...(signatures ?? []),
     example ? `Example: ${example}` : "",
     "Call get_print_guide for the full guide.",
@@ -50,8 +52,19 @@ function toolDescription(guide: string): string {
     .join("\n");
 }
 
-function failure(text: string): CallToolResult {
-  return { isError: true, content: [{ type: "text", text }] };
+function previewImage(png: Uint8Array) {
+  return {
+    type: "image",
+    mimeType: "image/png",
+    data: Buffer.from(png).toString("base64"),
+  } as const;
+}
+
+function failure(text: string, png?: Uint8Array): CallToolResult {
+  return {
+    isError: true,
+    content: [{ type: "text", text }, ...(png ? [previewImage(png)] : [])],
+  };
 }
 
 export async function startMcp(): Promise<void> {
@@ -59,17 +72,26 @@ export async function startMcp(): Promise<void> {
   const target = selectPrinter(undefined, config);
   const maxHeight = limit("OPENUI_THERMAL_MAX_HEIGHT_MM", 600);
   const printsPerMinute = limit("OPENUI_THERMAL_PRINTS_PER_MINUTE", 10);
-  const guide = `Supported paper widths: 58 mm and 80 mm.\n\n${getSystemPrompt({ width: config.width })}`;
+  const reserve = paperBudget(
+    limit("OPENUI_THERMAL_MAX_MM_PER_MIN", 1500),
+    printsPerMinute,
+  );
+  const guide = `Supported paper widths: 58 mm and 80 mm.\n${IMAGE_GUIDANCE}\n\n${getSystemPrompt({ width: config.width })}`;
   const { version } = JSON.parse(
     await readFile(new URL("../../package.json", import.meta.url), "utf8"),
   );
   const server = new McpServer({ name: "openui-thermal", version });
 
-  let recentPrints: number[] = [];
   server.registerTool(
     "print_openui",
     {
       description: toolDescription(guide),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
       inputSchema: z.object({
         source: z.string().describe("OpenUI Lang source program"),
         width: z
@@ -92,7 +114,16 @@ export async function startMcp(): Promise<void> {
     async ({ source, width, dry_run, copies = 1 }): Promise<CallToolResult> => {
       const result = await renderSlip(source, { width: width ?? config.width });
       const issues = result.issues.map(formatIssue);
-      if (!result.ok) return failure(issues.join("\n"));
+      const blockingIssues = dry_run ? [] : printIssues(result);
+      if (!result.ok || blockingIssues.length > 0) {
+        const extra = blockingIssues.filter(
+          (issue) => !result.issues.includes(issue),
+        );
+        return failure(
+          [...issues, ...extra.map(formatIssue)].join("\n"),
+          result.png,
+        );
+      }
       const length = `${result.heightMm.toFixed(1)} mm`;
       if (result.heightMm > maxHeight) {
         return failure(
@@ -115,14 +146,8 @@ export async function startMcp(): Promise<void> {
             return failure(
               "Target stdout:// is reserved for the CLI because MCP uses stdout for its protocol.",
             );
-          const now = performance.now();
-          recentPrints = recentPrints.filter((time) => now - time < WINDOW_MS);
-          if (recentPrints.length + copies > printsPerMinute) {
-            return failure(
-              `Rate limit is ${printsPerMinute} copies per minute. Wait and retry or request fewer copies.`,
-            );
-          }
-          for (let i = 0; i < copies; i++) recentPrints.push(now);
+          const budgetError = reserve(result.heightMm, copies);
+          if (budgetError) return failure(budgetError, result.png);
 
           if (printer.kind === "emulator") {
             // All copies produce the same file.
@@ -132,12 +157,15 @@ export async function startMcp(): Promise<void> {
             const jobs = Buffer.concat(
               Array.from({ length: copies }, () => result.escpos),
             );
-            await sendToPrinter(target, jobs);
-            status = `Saved ${copies} ${copies === 1 ? "copy" : "copies"} to ${target} (${length} per copy).`;
+            const { bytesSent } = await sendToPrinter(target, jobs);
+            status = `Sent ${bytesSent} bytes to ${target} (${length} per copy).`;
           } else {
-            for (; sent < copies; sent++)
-              await sendToPrinter(target, result.escpos);
-            status = `Printed ${copies} ${copies === 1 ? "copy" : "copies"} to ${target} (${length} per copy).`;
+            let totalBytes = 0;
+            for (; sent < copies; sent++) {
+              const { bytesSent } = await sendToPrinter(target, result.escpos);
+              totalBytes += bytesSent;
+            }
+            status = `Sent ${totalBytes} bytes to ${target} (${length} per copy).`;
           }
         }
       } catch (error) {
@@ -149,11 +177,7 @@ export async function startMcp(): Promise<void> {
       return {
         content: [
           { type: "text", text: [status, ...issues].join("\n") },
-          {
-            type: "image",
-            mimeType: "image/png",
-            data: Buffer.from(png).toString("base64"),
-          },
+          previewImage(png),
         ],
       };
     },
