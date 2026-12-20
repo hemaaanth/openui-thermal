@@ -1,0 +1,105 @@
+import { body } from "./fonts.js";
+import type { Bitmap1 } from "./types.js";
+
+export function printable(value: unknown) {
+  return Array.from(
+    String(value ?? "")
+      .normalize("NFC")
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[–—]/g, "-")
+      .replace(/\r\n?/g, "\n")
+      .replace(/\t/g, " "),
+    (ch) => (ch.length === 1 ? ch : "�"),
+  ).join("");
+}
+
+export function wrap(value: unknown, cols: number) {
+  cols = Math.max(1, cols);
+  const lines: string[] = [];
+  for (let line of printable(value).split("\n")) {
+    while (line.length > cols) {
+      const at = line.lastIndexOf(" ", cols);
+      const n = at > 0 ? at : cols;
+      lines.push(line.slice(0, n));
+      line = line.slice(n).trimStart();
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+export class Paper {
+  private data: Uint8Array;
+  constructor(
+    readonly width: number,
+    readonly check: () => void,
+  ) {
+    this.data = new Uint8Array((width / 8) * 512);
+  }
+  reserve(height: number) {
+    this.check();
+    if (height > 16384) throw Error("Slip exceeds 16384 rows");
+    if ((height * this.width) / 8 > this.data.length) {
+      const expanded = new Uint8Array(
+        Math.max(this.data.length * 2, (height * this.width) / 8),
+      );
+      expanded.set(this.data);
+      this.data = expanded;
+    }
+  }
+  finish(height: number): Bitmap1 {
+    this.reserve(height);
+    return {
+      width: this.width,
+      height,
+      data: this.data.slice(0, (height * this.width) / 8),
+    };
+  }
+  dot(x: number, y: number, black = true) {
+    if (x < 0 || x >= this.width || y < 0) return;
+    const i = (y * this.width) / 8 + (x >> 3),
+      mask = 128 >> (x % 8);
+    if (black) this.data[i] |= mask;
+    else this.data[i] &= ~mask;
+  }
+  fill(x: number, y: number, w: number, h: number, black = true) {
+    this.reserve(y + h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) this.dot(x + i, y + j, black);
+  }
+  text(
+    value: unknown,
+    x: number,
+    y: number,
+    w: number,
+    font = body,
+    align: "left" | "right" | "center" = "left",
+    invert = false,
+  ) {
+    const stride = Math.ceil(font.width / 8);
+    for (const line of wrap(value, Math.floor(w / font.width))) {
+      this.reserve(y + font.height);
+      const space = w - line.length * font.width;
+      let left =
+        x +
+        (align === "right"
+          ? space
+          : align === "center"
+            ? Math.floor(space / 2)
+            : 0);
+      for (const ch of line) {
+        let idx = font.chars.indexOf(ch);
+        if (idx < 0) idx = font.chars.indexOf("�");
+        let offset = idx * stride * font.height;
+        for (let j = 0; j < font.height; j++, offset += stride)
+          for (let i = 0; i < font.width; i++)
+            if (font.bits.charCodeAt(offset + (i >> 3)) & (128 >> (i % 8)))
+              this.dot(left + i, y + j, !invert);
+        left += font.width;
+      }
+      y += font.height + 4;
+    }
+    return y - 4;
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "openui-thermal",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "openui-thermal": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "DO_NOT_TRACK=1 tsc",
+    "test": "DO_NOT_TRACK=1 vitest run",
+    "check:browser": "DO_NOT_TRACK=1 esbuild src/core/index.ts --bundle --platform=browser --format=esm --outfile=dist/browser.js",
+    "render:examples": "DO_NOT_TRACK=1 tsx scripts/render-examples.ts"
+  },
+  "dependencies": {
+    "@openuidev/lang-core": "1.3.0",
+    "fflate": "0.8.4",
+    "qrcode-generator": "2.0.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/pngjs": "^6.0.5",
+    "esbuild": "^0.28.2",
+    "fast-check": "^5.0.1",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.0"
+  }
+}
