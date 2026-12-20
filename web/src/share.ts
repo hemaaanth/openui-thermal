@@ -2,7 +2,11 @@
 // Format: #w=80&z=<base64url(deflate-raw(utf8 source))>
 // Fallback (no CompressionStream): #w=80&s=<base64url(utf8 source)>
 
+import { MAX_SOURCE_BYTES, sourceTooLarge } from "./limits";
+
 export type ShareState = { source: string; width: 58 | 80 };
+/** A share link that decoded but holds too much text. Nothing of it is loaded. */
+export type ShareTooLarge = { tooLarge: string; width: 58 | 80 };
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = "";
@@ -20,9 +24,30 @@ function fromBase64Url(text: string): Uint8Array {
   return out;
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const piped = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(piped).arrayBuffer());
+class TooLarge extends Error {}
+
+/** Pipes bytes through a (de)compression stream. Stops and throws TooLarge past `limit` bytes. */
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, limit = Infinity): Promise<Uint8Array> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      throw new TooLarge();
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
 export async function encodeShare(state: ShareState): Promise<string> {
@@ -34,19 +59,25 @@ export async function encodeShare(state: ShareState): Promise<string> {
   return `w=${state.width}&s=${toBase64Url(raw)}`;
 }
 
-export async function decodeShare(hash: string): Promise<ShareState | null> {
+export async function decodeShare(hash: string): Promise<ShareState | ShareTooLarge | null> {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const width = params.get("w") === "58" ? 58 : 80;
+  let raw: Uint8Array;
   try {
     const z = params.get("z");
-    if (z !== null) {
-      const raw = await pipe(fromBase64Url(z), new DecompressionStream("deflate-raw"));
-      return { source: new TextDecoder().decode(raw), width };
-    }
     const s = params.get("s");
-    if (s !== null) return { source: new TextDecoder().decode(fromBase64Url(s)), width };
-  } catch {
+    if (z !== null) {
+      if (z.length > MAX_SOURCE_BYTES * 2) return { tooLarge: "Share link is too long.", width };
+      raw = await pipe(fromBase64Url(z), new DecompressionStream("deflate-raw"), MAX_SOURCE_BYTES);
+    } else if (s !== null) {
+      if (s.length > MAX_SOURCE_BYTES * 2) return { tooLarge: "Share link is too long.", width };
+      raw = fromBase64Url(s);
+    } else return null;
+  } catch (e) {
+    if (e instanceof TooLarge) return { tooLarge: "Share link holds more text than a slip allows.", width };
     return null;
   }
-  return null;
+  const source = new TextDecoder().decode(raw);
+  const big = sourceTooLarge(source);
+  return big ? { tooLarge: `Share link not loaded. ${big}`, width } : { source, width };
 }
