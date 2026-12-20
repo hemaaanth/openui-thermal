@@ -1,3 +1,188 @@
 # openui-thermal
 
-Work in progress.
+<!-- OWNER: one or two lines in your own words go here. -->
+
+## An urgent email, a morning checklist and a gate change
+
+<p>
+  <img width="32%" align="top" src="docs/slips/showcase/01-email-triage-80.png" alt="Email triage with a decision due at 14:30 and a QR code to reply">
+  <img width="32%" align="top" src="docs/slips/showcase/02-morning-checklist-80.png" alt="Morning schedule and six tasks with boxes to tick by hand">
+  <img width="32%" align="top" src="docs/slips/showcase/03-gate-change-80.png" alt="Flight XA 482 now boards at C22 at 14:40">
+</p>
+
+The renderer draws one 1-bit bitmap per slip. Each PNG shows the exact dots the receipt printer gets.
+
+## Try it without a printer
+
+[Open the virtual printer](https://hemaaanth.github.io/openui-thermal/). Pick a slip in the gallery, change a line in the live editor and switch between 58 mm and 80 mm. It runs in your browser without an API key.
+
+Or make a checklist from a shell with Node.js 20.19 or later.
+
+```sh
+DO_NOT_TRACK=1 npm install -g github:hemaaanth/openui-thermal
+printf '%s\n' 'root = Card([Heading("Before lunch"), Checklist(["Call Sam", "Send the quote"])])' > tasks.oui
+openui-thermal preview tasks.oui -o tasks.png
+```
+
+Open `tasks.png`. Keep `tasks.oui` for the print commands below.
+
+## Print from an agent
+
+The MCP server gives your agent a `print_openui` tool. You choose the printer. With no printer configured, the server returns a virtual slip.
+
+After the [global install](#try-it-without-a-printer), make sure your client can find `openui-thermal` on its `PATH`.
+
+**Claude Code** · Run in your project directory.
+
+```sh
+claude mcp add thermal -- openui-thermal mcp
+```
+
+**Codex** · Add this to `~/.codex/config.toml`.
+
+```toml
+[mcp_servers.thermal]
+command = "openui-thermal"
+args = ["mcp"]
+```
+
+**Cursor** · Add this server to `.cursor/mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "thermal": {
+      "command": "openui-thermal",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Try asking your agent for a preview.
+
+> Use `print_openui` with `dry_run: true` to preview a checklist for calling Sam and sending the quote before lunch.
+
+The agent writes an OpenUI Lang program in `source`. Optional inputs are `width` (58 or 80), `dry_run` (preview without sending bytes) and `copies` (1 to 3, default 1). A successful call returns a text status and a PNG.
+
+To print on paper, save this as `~/.config/openui-thermal/config.json`. Replace the example address with your [printer URI](#print-from-a-shell) and restart the server.
+
+```json
+{ "printer": "tcp://192.168.1.50:9100", "width": 80 }
+```
+
+| Limit | Default | Server setting |
+| --- | --- | --- |
+| Slip height | 600 mm | `OPENUI_THERMAL_MAX_HEIGHT_MM` |
+| Copies per call | 3 maximum | Fixed |
+| Copies per minute | 10 | `OPENUI_THERMAL_PRINTS_PER_MINUTE` |
+| Paper per minute | 1,500 mm | `OPENUI_THERMAL_MAX_MM_PER_MIN` |
+
+Each MCP server process counts copies and their full slip heights over a rolling 60 seconds. The CLI shares the height setting. You can raise or lower the cap within the 2,048 mm hard limit. See [agent setup](docs/agents.md) and [a recorded Codex tool call](docs/proof/unit-2/README.md).
+
+## Print from a shell
+
+The first command sends the job to the emulator. The second previews a network job without connecting. To print on paper, replace the address and remove `--dry-run`.
+
+```sh
+openui-thermal print tasks.oui --printer emulator://paper.png
+openui-thermal print tasks.oui --printer tcp://192.168.1.50:9100 --dry-run
+```
+
+| Printer URI | Destination |
+| --- | --- |
+| `tcp://192.168.1.50:9100` | Raw ESC/POS over TCP |
+| `usb://auto` | Lowest-numbered Linux `usblp` device. Requires write access. |
+| `file:///dev/usb/lp0` | A specific Linux `usblp` device |
+| `cups://Receipt` | A CUPS queue that accepts raw ESC/POS |
+| `emulator://paper.png` | PNG decoded from the printer bytes |
+| `stdout://` | Raw printer bytes on standard output, CLI only |
+
+The CLI checks `--printer`, then `OPENUI_THERMAL_PRINTER`, then `~/.config/openui-thermal/config.json`. Without a target it saves `slip.png`. Use `--width 58` for narrow paper. Exit codes are `0` for success, `1` for slip errors and `2` for command or transport failures.
+
+## Use it as a library
+
+Install locally with `DO_NOT_TRACK=1 npm install github:hemaaanth/openui-thermal`. For your own model, use `prompt` as its system message and pass its answer as `source`.
+
+```ts
+import { writeFile } from "node:fs/promises"
+import { getSystemPrompt, renderSlip } from "openui-thermal"
+
+const width = 80
+const prompt = getSystemPrompt({ width })
+const source = 'root = Card([Heading("Before lunch"), Checklist(["Call Sam", "Send the quote"])])'
+const { ok, issues, png, escpos } = await renderSlip(source, { width })
+if (!ok) throw new Error(JSON.stringify(issues))
+await writeFile("tasks.png", png)
+await writeFile("tasks.bin", escpos)
+```
+
+Failed renders keep a preview and return zero printer bytes. See [the core API](docs/core.md) for bitmap packing, image loading, feed lines and cuts.
+
+## The slip language
+
+An `.oui` file is plain text. Start with `root`. Each name in the card can refer to a component defined later.
+
+<table>
+<tr><td valign="top">
+<pre>root = Card([tag, title, alert, stats, trend, rule, link])
+tag = Badge("SERVICE ALERT")
+title = Heading("Checkout latency")
+alert = Callout("critical", "Above 800 ms",
+  "Inspect payment requests before the next release.")
+stats = Stats([Stat("P95 / NOW", "921 ms"),
+  Stat("15 MIN AGO", "318 ms")])
+trend = Sparkline([318,296,313,415,409,389,605,663,865,804,920,921])
+rule = Divider("RUNBOOK", "double")
+link = QR("https://example.org/checkout", "Open checkout runbook")</pre>
+</td><td valign="top">
+<img width="220" src="docs/slips/alert-80.png" alt="Checkout latency alert with a sparkline and a QR code for the runbook">
+</td></tr>
+</table>
+
+| Components | Names |
+| --- | --- |
+| Layout | `Card`, `Stack`, `Row`, `Divider` |
+| Text and alerts | `Heading`, `Text`, `Badge`, `Callout` |
+| Lists and records | `KeyValue`, `List`, `Checklist`, `Table`, `Timeline` |
+| Numbers | `Stat`, `Stats`, `Chart`, `Sparkline`, `Progress` |
+| Codes and images | `QR`, `Image` |
+
+[Browse eight example programs](examples/showcase/), including tables with `Col` and charts with `Series`.
+
+## What was tested
+
+| Check | Result |
+| --- | --- |
+| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | One [alert slip](docs/slips/alert-80.png) printed at 576 × 696 dots, 87 mm. The owner confirmed a clean cut, crisp text and no gaps between raster bands. The QR code scanned with a phone. |
+| 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
+| Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
+| CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
+| Automated tests | `npm test` passed 110 of 110 tests on both Node 20.20.2 and 22.24.0 at [3afbf12](https://github.com/hemaaanth/openui-thermal/commit/3afbf12bd630ae557188b3707ae5d15880981f4f). |
+| Pixel equality | An independent review matched the PNG, decoded ESC/POS and bitmap dot for dot for all 12 examples at both widths, 24 of 24. |
+
+## Known limits
+
+- The renderer draws text as raster dots with embedded fonts. It does not use printer-native fonts.
+- MCP skips images and prints their alternative text.
+- The main glyph range is U+0020 to U+04FF. Unsupported characters, including emoji, CJK, Arabic and Devanagari, print as replacement glyphs.
+- The small 8×16 labels use one-dot strokes. They were clear on the tested printer but may look faint on worn heads.
+- Text starts at dot 0 with no side margin. A narrower 58 mm head may clip the edges. No 58 mm printer was tested.
+- There is no printer status readback. A successful send cannot detect an empty roll or an open cover.
+- `npm run check:browser` checks for Node imports in the browser bundle. It does not run a browser.
+
+## Install notes
+
+Use Node.js 20.19 or later and Git. The package installs from GitHub and is not published on npm. To run the CLI without a global install, use `DO_NOT_TRACK=1 npx github:hemaaanth/openui-thermal --help`.
+
+For a local checkout, run `DO_NOT_TRACK=1 npm ci` in the repository root. Set the MCP command to `node` and its arguments to `["/path/to/openui-thermal/dist/cli/index.js", "mcp"]` with your absolute path.
+
+The `@openuidev/lang-core` install script sends a pseudonymous install event by default. The install commands above set `DO_NOT_TRACK=1` to disable it. This library sends no runtime telemetry.
+
+## Built with
+
+OpenUI Lang 1.3.0 via `@openuidev/lang-core` (`createLibrary`, `generateSystemPrompt`, `createParser`), Terminus ([SIL OFL 1.1](NOTICE)), `fflate` and `qrcode-generator`. Built for the OpenUI "Burn The Chat" hackathon, Wildcard track.
+
+## Licence
+
+[MIT](LICENSE)
