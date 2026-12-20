@@ -7,10 +7,10 @@ export async function fakePrinter() {
   const events = new EventEmitter();
   const jobs: Buffer[] = [];
   const sockets = new Set<Socket>();
-  const server = createServer(socket => {
+  const server = createServer((socket) => {
     sockets.add(socket);
     const chunks: Buffer[] = [];
-    socket.on("data", chunk => chunks.push(chunk));
+    socket.on("data", (chunk) => chunks.push(chunk));
     socket.on("error", () => socket.destroy());
     socket.on("close", () => sockets.delete(socket));
     socket.on("end", () => {
@@ -25,9 +25,10 @@ export async function fakePrinter() {
     uri: `tcp://127.0.0.1:${(server.address() as AddressInfo).port}`,
     jobs,
     nextJob: () => once(events, "job"),
-    close: () => new Promise<void>((resolve, reject) => {
-      for (const socket of sockets) socket.destroy();
-      server.close(error => error ? reject(error) : resolve());
-    }),
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        for (const socket of sockets) socket.destroy();
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
   };
 }
