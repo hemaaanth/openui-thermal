@@ -60,6 +60,15 @@ async function render(source: string, mode: "print" | "instant" | "follow", part
   const width = state.width;
   const result = await renderSlip(source, { width, partial });
   if (seq !== renderSeq) return null;
+  // While editing, a broken program keeps the last good print on the paper
+  // (dimmed) instead of feeding an empty stub. Downloads stay on that print.
+  const keep = !result.ok && mode === "instant" && state.result?.ok === true && state.result.width === width;
+  machine.classList.toggle("stale", keep);
+  if (keep) {
+    showIssues(result.issues, false);
+    statusEl.textContent += " · paper shows last good print";
+    return result;
+  }
   state.result = result;
   paper.show(result.bitmap, width, mode);
   machine.dataset.width = String(width);
@@ -75,7 +84,11 @@ function updateProof() {
   if (!r) return;
   $("#proof-mm").textContent = `${r.heightMm.toFixed(1)} mm`;
   $("#proof-dots").textContent = `${r.bitmap.width} dots`;
-  $("#proof-bytes").textContent = `${r.escpos.length.toLocaleString("en-US")} B`;
+  // The renderer sends no ESC/POS bytes for a slip that is not ok, so the
+  // page offers no .bin for it either.
+  const printable = r.ok && r.escpos.length > 0;
+  $("#proof-bytes").textContent = printable ? `${r.escpos.length.toLocaleString("en-US")} B` : "none, fix errors";
+  ($("#dl-bin") as HTMLButtonElement).disabled = !printable;
   $("#proof-scale").textContent = sc.exact
     ? `1 dot = ${sc.device} px`
     : `1 dot ≈ ${sc.device.toFixed(2)} px`;
@@ -337,7 +350,7 @@ playBtn.addEventListener("click", () => void playback());
 
 // ── Downloads ────────────────────────────────────────────
 $("#dl-png").addEventListener("click", () => state.result && saveDownload(pngDownload(state.result, state.name)));
-$("#dl-bin").addEventListener("click", () => state.result && saveDownload(escposDownload(state.result, state.name)));
+$("#dl-bin").addEventListener("click", () => state.result?.ok && state.result.escpos.length > 0 && saveDownload(escposDownload(state.result, state.name)));
 
 // ── Copy helpers ─────────────────────────────────────────
 const toastEl = $("#toast");
