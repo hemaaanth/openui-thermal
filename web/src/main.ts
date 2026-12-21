@@ -1,10 +1,10 @@
 import { renderSlip, type RenderResult, type PaperWidth } from "../../src/index";
-import { HEADLINE, PITCH, REPO_URL } from "./config";
+import { REPO_URL } from "./config";
 import { Paper } from "./paper";
 import { GROUPS, SLIPS, type Slip } from "./slips";
 import { encodeShare, readLink } from "./share";
 import { guideFor, guideSizeText } from "./guide";
-import { escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
+import { extraBlockers } from "./downloads";
 import { MAX_SOURCE_CHARS, normalizeNewlines, sourceTooLarge } from "./limits";
 import { PrintJob } from "./job";
 import { INSTALL, SETUP, type AgentSnippet } from "./agent";
@@ -19,9 +19,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") 
 };
 
 // ── Static text ──────────────────────────────────────────
-$("#headline").textContent = HEADLINE;
-$("#pitch").textContent = PITCH;
-($("#repo-link") as HTMLAnchorElement).href = REPO_URL;
+document.querySelectorAll<HTMLAnchorElement>("[data-repo]").forEach((a) => (a.href = REPO_URL));
 ($("#docs-link") as HTMLAnchorElement).href = `${REPO_URL}/blob/main/docs/agents.md`;
 
 // ── State ────────────────────────────────────────────────
@@ -29,11 +27,8 @@ const state = {
   slip: null as Slip | null,
   /** The render on the paper. While editing it can be an older good print. */
   shown: null as RenderResult | null,
-  name: "slip",
-  /** The current source cannot print. */
-  bad: false,
 };
-/** Source, width and the last render. Downloads come only from job.download(). */
+/** Source, width and the last render. */
 const job = new PrintJob();
 
 const machine = $("#machine");
@@ -68,11 +63,7 @@ function haptic(ms: number) {
   }
 }
 
-function setLed() {
-  machine.dataset.led = paper.printing ? "busy" : state.bad ? "error" : "ready";
-}
 paper.onState = (now, was) => {
-  setLed();
   if (now === "printing") haptic(8);
   if (now === "hanging" && was === "printing") haptic(12);
 };
@@ -107,20 +98,16 @@ async function render(raw: string, mode: "print" | "instant") {
   job.rendered(source, width, result);
   const issues = [...result.issues, ...extraBlockers(result)];
   const printable = result.ok && !issues.some((i) => i.severity === "error");
-  // While editing, a broken program keeps the last good print on the paper
-  // (dimmed). Downloads are off: they only ever come from job.download(),
-  // the render of the current source.
+  // While editing, a broken program keeps the last good print on the paper (dimmed).
   const keep = !printable && mode === "instant" && state.shown !== null && state.shown.width === width;
   machine.classList.toggle("stale", keep);
   showIssues(issues);
-  updateExports();
   if (keep) return result;
   if (!printable) {
     // A real printer prints nothing for a program it refuses. So does this one.
     state.shown = null;
     paper.clear();
     refit();
-    showPrinterWidth(width);
     if (mode === "print") {
       const first = issues.find((i) => i.severity === "error");
       toast(first ? `Not printed. ${first.message}` : "Not printed. The program has errors.", 5000);
@@ -131,34 +118,18 @@ async function render(raw: string, mode: "print" | "instant") {
   // A new print starts at the slot. Only the paper scrolls back; the printer does not move.
   if (mode === "print") chute.scrollTop = 0;
   paper.show(result.bitmap, width, mode);
-  showPrinterWidth(width);
   // A clean print answers a refused link: its toast is no longer news.
   hideRefusalToast();
   return result;
 }
 
-/** The printer's model label. */
-function showPrinterWidth(width: PaperWidth) {
-  $("#printer-name").textContent = `OT-${width} · 203 dpi`;
-}
-
-/** Shows why a source or link was not loaded. Nothing is rendered or offered for it. */
+/** Shows why a source or link was not loaded. Nothing is rendered for it. */
 function refuse(message: string) {
   renderSeq++;
   // Drop the last render: its bytes belong to a source that is no longer here.
   job.reject(sourceTooLarge(editor.value) ? "" : editor.value);
   machine.classList.toggle("stale", state.shown !== null);
   showIssues([{ severity: "error", message, line: 0, column: 0 }]);
-  updateExports();
-}
-
-/**
- * PNG and .bin are offered only for the latest render of the current source,
- * and only when the CLI would print it too (see downloadable()).
- */
-function updateExports() {
-  const ok = job.download();
-  for (const id of ["#dl-png", "#dl-bin"]) ($(id) as HTMLButtonElement).disabled = !ok;
 }
 
 // ── Program view ─────────────────────────────────────────
@@ -200,19 +171,12 @@ function showIssues(issues: RenderResult["issues"]) {
     li.append(row);
     issuesEl.append(li);
   }
+  // The head says something only when the program cannot print. A program that prints needs no badge.
   const errors = issues.filter((i) => i.severity === "error").length;
-  const warns = issues.length - errors;
-  state.bad = errors > 0;
-  statusEl.className = "status " + (errors ? "bad" : warns ? "warn" : "ok");
-  statusEl.textContent = errors
-    ? `${errors} error${errors > 1 ? "s" : ""}`
-    : warns
-      ? `${warns} warning${warns > 1 ? "s" : ""}`
-      : "Prints clean";
+  statusEl.textContent = errors ? `${errors} error${errors > 1 ? "s" : ""}` : "";
   // The list lies over the foot of the editor. The editor keeps that much spare
   // scroll room, so the last line can always be read. Nothing moves.
   editorBox.style.setProperty("--issues-h", `${issuesEl.offsetHeight}px`);
-  setLed();
   drawLines();
 }
 
@@ -254,7 +218,6 @@ function charTop(row: HTMLElement, col: number): number | null {
 let editTimer = 0;
 editor.addEventListener("input", () => {
   state.slip = null;
-  state.name = "my-slip";
   markGallery();
   clearTimeout(editTimer);
   const big = sourceTooLarge(editor.value);
@@ -262,9 +225,7 @@ editor.addEventListener("input", () => {
     refuse(big);
     return;
   }
-  // Downloads go off at once and come back only with the new render.
   const ticket = job.edit(editor.value);
-  updateExports();
   drawLines();
   editTimer = window.setTimeout(() => {
     // A slip, share link or refused link that came in after this keystroke wins.
@@ -331,13 +292,11 @@ function loadSlip(slip: Slip, mode: "print" | "instant", draw = true) {
   clearTimeout(pickTimer);
   hideRefusalToast();
   state.slip = slip;
-  state.name = slip.id.replace(/^\d+-/, "");
   editor.value = slip.source;
   job.setSource(slip.source);
   editorBox.scrollTop = 0;
   markGallery();
   drawLines();
-  updateExports();
   if (draw) void render(slip.source, mode);
   void writeHash();
 }
@@ -354,7 +313,6 @@ widthButtons.forEach((b) => {
 });
 function setWidth(width: PaperWidth, andPrint: boolean) {
   job.setWidth(width);
-  updateExports();
   showGuideSize();
   widthButtons.forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.width) === width)));
   if (!andPrint) {
@@ -401,17 +359,6 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     void print();
   }
-});
-
-// ── Save ─────────────────────────────────────────────────
-// The click checks again: a disabled state can lag one frame behind an edit.
-$("#dl-png").addEventListener("click", () => {
-  const r = job.download();
-  if (r) saveDownload(pngDownload(r, state.name));
-});
-$("#dl-bin").addEventListener("click", () => {
-  const r = job.download();
-  if (r) saveDownload(escposDownload(r, state.name));
 });
 
 // ── Toast ────────────────────────────────────────────────
@@ -473,34 +420,36 @@ async function copyFrom(btn: HTMLButtonElement, text: string) {
 }
 
 // ── Agent setup ──────────────────────────────────────────
-function snippetBlock(s: AgentSnippet) {
-  const box = el("div", "snippet");
+/**
+ * One snippet. The install command is one row: the command, then Copy.
+ * A setup snippet says where it goes on top, then shows the text.
+ */
+function snippetBlock(s: AgentSnippet, where?: string) {
+  const box = el("div", where ? "snippet tall" : "snippet");
   box.dataset.id = s.id;
   if (s.shell) box.dataset.shell = "";
+  const pre = el("pre");
+  // The text can be wider than the box. It scrolls there, by pointer or by key.
+  pre.tabIndex = 0;
+  pre.setAttribute("aria-label", `${s.label} snippet`);
+  pre.append(el("code", "", s.text));
   const btn = el("button", "copy", "Copy");
   btn.type = "button";
   btn.setAttribute("aria-label", `Copy ${s.label} snippet`);
   btn.addEventListener("click", () => void copyFrom(btn, s.text));
-  // The button floats inside the block, so long lines wrap around it and use the full width below.
-  const pre = el("pre");
-  // Lines break between arguments, not inside one: "openui-thermal" stays whole,
-  // and a shell flag stays with the word before it ("install -g"), so it never sits alone on a line.
-  const code = el("code");
-  const unit = s.shell ? /(\S+ -{1,2}[\w-]*(?= )|\S+)/ : /(\S+)/;
-  for (const part of s.text.split(unit)) {
-    if (part.length > 0 && part.length <= 40 && /\S/.test(part)) code.append(el("span", "arg", part));
-    else code.append(part);
-  }
-  pre.append(btn, code);
-  box.append(pre);
+  if (where) {
+    const head = el("div", "snippet-head");
+    head.append(el("span", "where", where), btn);
+    box.append(head, pre);
+  } else box.append(pre, btn);
   return box;
 }
 $("#snippet-install").append(snippetBlock(INSTALL));
 $("#install-hint").textContent = INSTALL.hint;
 const agentPick = $("#agent-pick");
-// One setup snippet shows at a time, at its own height.
+// One setup snippet shows at a time. All three have one height.
 for (const s of SETUP) {
-  $("#snippet-setup").append(snippetBlock(s));
+  $("#snippet-setup").append(snippetBlock(s, s.hint));
   const b = el("button", "", s.label);
   b.type = "button";
   b.setAttribute("role", "radio");
@@ -521,27 +470,18 @@ function pickAgent(id: string) {
       box.toggleAttribute("data-on", on);
       box.inert = !on;
     });
-  $("#agent-hint").textContent = chosen.hint;
 }
 pickAgent(SETUP[0].id);
 
-/** The size shown is the size of the guide Copy puts on the clipboard: the one for the current width. */
+const guideBtn = $<HTMLButtonElement>("#copy-guide");
+/** The tooltip gives the size of the guide Copy puts on the clipboard: the one for the current width. */
 function showGuideSize() {
-  $("#guide-size").textContent = guideSizeText(job.width);
+  guideBtn.title = guideSizeText(job.width);
 }
 showGuideSize();
-const guideBtn = $<HTMLButtonElement>("#copy-guide");
 guideBtn.addEventListener("click", () => void copyFrom(guideBtn, guideFor(job.width)));
 
-// ── Tabs (desktop) and sheets (phone) ────────────────────
-const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs [data-tab]");
-tabs.forEach((b) => {
-  b.addEventListener("click", () => {
-    document.body.dataset.tab = b.dataset.tab;
-    tabs.forEach((t) => t.setAttribute("aria-selected", String(t === b)));
-  });
-});
-
+// ── Sheets (phone) ───────────────────────────────────────
 const dockButtons = document.querySelectorAll<HTMLButtonElement>(".dock [data-sheet]");
 /** What an open sheet covers. Not reachable by Tab or by a screen reader while it is covered. */
 const covered = [$(".topbar"), stage];
@@ -626,18 +566,14 @@ if (vv) {
   vv.addEventListener("scroll", lift);
 }
 
-// ── Share link ───────────────────────────────────────────
+// ── Link ─────────────────────────────────────────────────
+// The address bar always holds a link to what is on the paper.
 async function writeHash() {
   const hash = state.slip
     ? `slip=${state.slip.id}&w=${job.width}`
     : await encodeShare({ source: job.source, width: job.width });
   history.replaceState(null, "", `#${hash}`);
 }
-const shareBtn = $<HTMLButtonElement>("#share");
-shareBtn.addEventListener("click", async () => {
-  await writeHash();
-  await copyFrom(shareBtn, location.href);
-});
 
 async function readHash(): Promise<boolean> {
   // No width in the link: a refused link keeps the default for this screen.
@@ -657,7 +593,6 @@ async function readHash(): Promise<boolean> {
   hideRefusalToast();
   setWidth(link.width, false);
   state.slip = null;
-  state.name = "shared-slip";
   editor.value = link.source;
   job.setSource(link.source);
   markGallery();
@@ -665,7 +600,7 @@ async function readHash(): Promise<boolean> {
   void render(link.source, "print");
   return true;
 }
-/** A link that loads nothing: empty editor, the link's width, the reason in the issue list, no downloads. */
+/** A link that loads nothing: empty editor, the link's width, the reason in the issue list. */
 function rejectLink(message: string, width: PaperWidth) {
   // A keystroke or a picked slip just before the link must not render or rewrite the URL after it.
   clearTimeout(editTimer);
@@ -675,10 +610,8 @@ function rejectLink(message: string, width: PaperWidth) {
   paper.clear();
   setWidth(width, false);
   state.slip = null;
-  state.name = "my-slip";
   editor.value = "";
   markGallery();
-  showPrinterWidth(width);
   refuse(message);
   // The issue list is inside a sheet on a phone; say it where the visitor is looking too.
   toast(message, 0, true);

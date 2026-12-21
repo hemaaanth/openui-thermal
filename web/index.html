@@ -7,46 +7,80 @@
     <meta name="theme-color" content="#fbfbfa" />
     <title>openui-thermal · Virtual Receipt Printer</title>
     <meta name="description" content="OpenUI Lang slips for 58 mm and 80 mm ESC/POS receipt printers. The paper on this page is the exact printer bitmap." />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='4' width='26' height='12' rx='3' fill='%23242527'/%3E%3Cpath d='M8 14h16v14l-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2z' fill='%23fdfdfb' stroke='%23242527' stroke-width='1.5'/%3E%3Cpath d='M11 18h10M11 21.5h7' stroke='%23242527' stroke-width='1.5'/%3E%3C/svg%3E" />
+    <!-- The mark: a slip cut on the tear bar, on the wordmark's pixel grid. The same shape as in the page. -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3.5 -3 16 16' shape-rendering='crispEdges'%3E%3Crect x='-3.5' y='-3' width='16' height='16' rx='3.5' fill='%23fdfdfb'/%3E%3Cpath fill='%231b1b1d' fill-rule='evenodd' d='M0 0h9v9H0zM2 2v1h5V2zM2 4v1h3V4zM2 6v1h4V6zM0 9h1v1H0zM2 9h1v1H2zM4 9h1v1H4zM6 9h1v1H6zM8 9h1v1H8z'/%3E%3C/svg%3E" />
+    <!-- Fonts ship from this repo. Loaded early, so the first paint already has them. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./src/fonts/ibm-plex-sans-latin-400-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./src/fonts/ibm-plex-sans-latin-500-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./src/fonts/ibm-plex-mono-latin-400-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./src/fonts/departure-mono-latin-400-normal.woff2" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
-  <body data-tab="code">
+  <body>
     <!-- Phone and tablet: name and paper width above the stage. -->
     <header class="topbar">
-      <span class="wordmark">openui-thermal</span>
+      <span class="brand">
+        <svg class="mark" viewBox="0 0 9 10" aria-hidden="true"><path fill-rule="evenodd" d="M0 0h9v9H0zM2 2v1h5V2zM2 4v1h3V4zM2 6v1h4V6zM0 9h1v1H0zM2 9h1v1H2zM4 9h1v1H4zM6 9h1v1H6zM8 9h1v1H8z"/></svg>
+        <span class="wordmark">openui-thermal</span>
+      </span>
       <div class="seg" role="radiogroup" aria-label="Paper width">
         <button type="button" role="radio" data-width="58" aria-checked="false">58 mm</button>
         <button type="button" role="radio" data-width="80" aria-checked="true">80 mm</button>
       </div>
     </header>
 
-    <!-- Left: what to print. -->
+    <!-- Left, top: the name and what to print. -->
     <aside class="panel panel-slips" id="panel-slips" aria-label="Slips">
       <div class="grip" data-grip aria-hidden="true"></div>
-      <div class="panel-body">
-        <div class="brand">
-          <h1 class="wordmark" id="headline">openui-thermal</h1>
-          <p class="pitch" id="pitch"></p>
+      <header class="masthead desk-only">
+        <h1 class="brand">
+          <svg class="mark" viewBox="0 0 9 10" aria-hidden="true"><path fill-rule="evenodd" d="M0 0h9v9H0zM2 2v1h5V2zM2 4v1h3V4zM2 6v1h4V6zM0 9h1v1H0zM2 9h1v1H2zM4 9h1v1H4zM6 9h1v1H6zM8 9h1v1H8z"/></svg>
+          <span class="wordmark">openui-thermal</span>
+        </h1>
+        <a class="repo" id="repo-link" href="https://github.com/hemaaanth/openui-thermal" data-repo aria-label="GitHub" title="GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        </a>
+      </header>
+      <div class="width-row desk-only">
+        <div class="seg" role="radiogroup" aria-label="Paper width">
+          <button type="button" role="radio" data-width="58" aria-checked="false">58 mm</button>
+          <button type="button" role="radio" data-width="80" aria-checked="true">80 mm</button>
         </div>
-        <div class="field desk-only">
-          <span class="field-label" id="width-label">Paper</span>
-          <div class="seg" role="radiogroup" aria-labelledby="width-label">
-            <button type="button" role="radio" data-width="58" aria-checked="false">58 mm</button>
-            <button type="button" role="radio" data-width="80" aria-checked="true">80 mm</button>
-          </div>
-        </div>
-        <nav class="gallery" id="gallery-list" aria-label="Example slips"></nav>
       </div>
-      <footer class="panel-foot">
-        <span>Runs in your browser</span>
-        <a class="link" id="repo-link" href="https://github.com/hemaaanth/openui-thermal">GitHub</a>
-      </footer>
+      <nav class="gallery panel-body" id="gallery-list" aria-label="Example slips"></nav>
     </aside>
+
+    <!-- Left, bottom: how an agent prints. Its own box on a desk, its own sheet on a phone. -->
+    <section class="panel panel-agent" id="panel-agent" aria-labelledby="agent-title">
+      <div class="grip" data-grip aria-hidden="true"></div>
+      <div class="agent-box">
+        <h2 class="label" id="agent-title">Agent setup</h2>
+        <div class="agent-step">
+          <div class="step-head">
+            <h3>Install</h3>
+            <span class="fine" id="install-hint"></span>
+          </div>
+          <div class="snippets" id="snippet-install"></div>
+        </div>
+        <div class="agent-step">
+          <div class="step-head">
+            <h3>Add to your agent</h3>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Agent" id="agent-pick"></div>
+          <div class="snippets" id="snippet-setup"></div>
+        </div>
+        <div class="agent-foot">
+          <button type="button" class="btn" id="copy-guide">Copy agent guide</button>
+          <a class="link" id="docs-link" href="https://github.com/hemaaanth/openui-thermal/blob/main/docs/agents.md">Printer setup and other agents</a>
+          <a class="link phone-only" href="https://github.com/hemaaanth/openui-thermal" data-repo>GitHub</a>
+        </div>
+      </div>
+    </section>
 
     <!-- Centre: the printer, and nothing under it but paper. -->
     <main class="stage-wrap" aria-label="Virtual printer">
       <div class="stage" id="stage">
-        <div class="scene" id="machine" data-width="80" data-state="empty" data-led="ready">
+        <div class="scene" id="machine" data-width="80" data-state="empty">
           <div class="wall-shadow" aria-hidden="true"></div>
           <!-- The only thing that scrolls: the paper, below the slot line. -->
           <div class="chute" id="chute">
@@ -59,9 +93,7 @@
           </div>
           <div class="cast" aria-hidden="true"></div>
           <div class="printer">
-            <span class="printer-name" id="printer-name">OT-80 · 203 dpi</span>
             <div class="controls">
-              <span class="led" aria-hidden="true"></span>
               <button type="button" class="key" id="reprint" title="Print (Ctrl or ⌘ + Enter)">Print</button>
             </div>
             <div class="mouth" aria-hidden="true"><div class="bar"></div></div>
@@ -71,62 +103,21 @@
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </main>
 
-    <!-- Right: how the slip is written, and how an agent prints it. -->
-    <aside class="rail-right" aria-label="Program and agent setup">
-      <div class="tabs seg desk-only" role="tablist">
-        <button type="button" role="tab" data-tab="code" aria-selected="true" aria-controls="panel-code">Program</button>
-        <button type="button" role="tab" data-tab="agent" aria-selected="false" aria-controls="panel-agent">Agent setup</button>
+    <!-- Right: the program, alone. -->
+    <section class="panel panel-code" id="panel-code" aria-label="OpenUI Lang program">
+      <div class="grip" data-grip aria-hidden="true"></div>
+      <div class="code-head">
+        <span class="label file" id="editor-label">OpenUI Lang</span>
+        <span class="status" id="status" role="status"></span>
       </div>
-
-      <section class="panel panel-code" id="panel-code" aria-label="OpenUI Lang program">
-        <div class="grip" data-grip aria-hidden="true"></div>
-        <div class="code-head">
-          <span class="file" id="editor-label">OpenUI Lang</span>
-          <span class="status" id="status"></span>
+      <div class="editor" id="editor">
+        <div class="code">
+          <div class="lines" id="lines" aria-hidden="true"></div>
+          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="OpenUI Lang source" wrap="soft"></textarea>
         </div>
-        <div class="editor" id="editor">
-          <div class="code">
-            <div class="lines" id="lines" aria-hidden="true"></div>
-            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="OpenUI Lang source" wrap="soft"></textarea>
-          </div>
-        </div>
-        <ul class="issues" id="issues" role="list" aria-live="polite"></ul>
-        <div class="code-foot">
-          <button type="button" class="btn" id="share">Copy link</button>
-          <span class="spacer"></span>
-          <span class="save-label">Save</span>
-          <button type="button" class="btn quiet" id="dl-png" title="The slip as a PNG image" disabled>PNG</button>
-          <button type="button" class="btn quiet" id="dl-bin" title="The ESC/POS bytes a printer would get" disabled>.bin</button>
-        </div>
-      </section>
-
-      <section class="panel panel-agent" id="panel-agent" aria-labelledby="agent-title">
-        <div class="grip" data-grip aria-hidden="true"></div>
-        <div class="panel-body">
-          <h2 class="title" id="agent-title">Give your agent a printer</h2>
-          <p class="lede">One MCP tool. Your agent writes a program like the one on this page, and the slip prints. With no printer set up, it gets a PNG back.</p>
-          <ol class="steps">
-            <li>
-              <h3>Install</h3>
-              <div class="snippets" id="snippet-install"></div>
-              <p class="fine" id="install-hint"></p>
-            </li>
-            <li>
-              <h3>Add it to your agent</h3>
-              <div class="seg" role="radiogroup" aria-label="Agent" id="agent-pick"></div>
-              <div class="snippets" id="snippet-setup"></div>
-              <p class="fine" id="agent-hint"></p>
-            </li>
-            <li>
-              <h3>Teach it the components</h3>
-              <button type="button" class="btn" id="copy-guide">Copy agent guide</button>
-              <p class="fine" id="guide-size"></p>
-            </li>
-          </ol>
-          <p class="fine more"><a class="link" id="docs-link" href="https://github.com/hemaaanth/openui-thermal/blob/main/docs/agents.md">Printer setup and other agents</a></p>
-        </div>
-      </section>
-    </aside>
+      </div>
+      <ul class="issues" id="issues" role="list" aria-live="polite"></ul>
+    </section>
 
     <!-- Phone and tablet: the panels above open as sheets from this dock. -->
     <div class="scrim" id="scrim"></div>

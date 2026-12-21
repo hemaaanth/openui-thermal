@@ -2,25 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderSlip } from "../../src/index.js";
 import { printIssues } from "../../src/cli/format.js";
-import { binName, blockReason, downloadable, escposDownload, extraBlockers, pngDownload } from "../src/downloads";
-
-describe("downloads", () => {
-  it.each([58, 80] as const)("the .bin is exactly renderSlip().escpos at %i mm", async (width) => {
-    const source = readFileSync("examples/showcase/04-incident.oui", "utf8");
-    const r = await renderSlip(source, { width });
-    const d = escposDownload(r, "04-incident");
-    expect(d.filename).toBe(`04-incident-${width}mm.bin`);
-    // The nc hint uses binName() with the selected width; it names the same file.
-    expect(binName("04-incident", width)).toBe(d.filename);
-    expect(r.ok).toBe(true);
-    expect(d.bytes.length).toBeGreaterThan(0);
-    expect(Buffer.from(d.bytes).equals(Buffer.from(r.escpos))).toBe(true);
-    // Independent render of the same source gives the same bytes.
-    const again = await renderSlip(source, { width });
-    expect(Buffer.from(d.bytes).equals(Buffer.from(again.escpos))).toBe(true);
-    expect(Buffer.from(pngDownload(r, "x").bytes).equals(Buffer.from(r.png))).toBe(true);
-  });
-});
+import { blockReason, downloadable, extraBlockers } from "../src/downloads";
 
 describe("downloadable (F1)", () => {
   const idle = { playing: false, pending: false };

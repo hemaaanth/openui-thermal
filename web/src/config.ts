@@ -1,10 +1,3 @@
-// ─────────────────────────────────────────────────────────────
-// EDIT ME: wordmark and one-line pitch.
-// ─────────────────────────────────────────────────────────────
-export const HEADLINE = "openui-thermal";
-export const PITCH =
-  "An agent writes a short OpenUI Lang program. This page renders the exact bitmap a 58 mm or 80 mm receipt printer would print.";
-
 export const REPO_URL = "https://github.com/hemaaanth/openui-thermal";
 
 // The on-screen print. A thermal head prints while a stepper motor feeds the paper,
