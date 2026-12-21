@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BROKEN_LINK, decodeShare, encodeShare } from "../src/share";
+import { BROKEN_LINK, decodeShare, encodeShare, readLink, unknownSlipMessage } from "../src/share";
 import { MAX_SOURCE_CHARS, MAX_SOURCE_LINES, lineCount, sourceTooLarge } from "../src/limits";
 
 describe("share links", () => {
@@ -60,5 +60,60 @@ describe("share links", () => {
     expect(await decodeShare("#nothing")).toBeNull();
     expect(await decodeShare("#w=80")).toBeNull();
     expect(await decodeShare("")).toBeNull();
+  });
+
+  // Bytes of `root = Card([Text("\xFF")])`: 0xFF is never valid UTF-8.
+  const badUtf8 = new Uint8Array([...new TextEncoder().encode('root = Card([Text("'), 0xff, ...new TextEncoder().encode('")])')]);
+  const b64url = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+
+  it("invalid UTF-8 in s= is refused as broken, not printed as U+FFFD (repair 1 item 3)", async () => {
+    expect(b64url(badUtf8)).toBe("cm9vdCA9IENhcmQoW1RleHQoIv8iKV0p");
+    expect(await decodeShare("#s=cm9vdCA9IENhcmQoW1RleHQoIv8iKV0p")).toEqual({ rejected: BROKEN_LINK, width: 80 });
+    expect(await decodeShare("#w=58&s=cm9vdCA9IENhcmQoW1RleHQoIv8iKV0p")).toEqual({ rejected: BROKEN_LINK, width: 58 });
+  });
+
+  it("invalid UTF-8 in z= is refused as broken (repair 1 item 3)", async () => {
+    const packed = new Uint8Array(
+      await new Response(new Blob([badUtf8]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(),
+    );
+    expect(await decodeShare(`#w=58&z=${b64url(packed)}`)).toEqual({ rejected: BROKEN_LINK, width: 58 });
+  });
+});
+
+describe("readLink: what a URL hash loads", () => {
+  const ids = ["01-email-triage", "03-gate-change"];
+
+  it("a present but empty slip= is refused, like any slip that does not exist (repair 1 blocker)", async () => {
+    expect(await readLink("#w=80&slip=", ids, 58)).toEqual({ rejected: "Share link names no slip. Pick a slip.", width: 80 });
+    expect(await readLink("#slip=", ids, 58)).toEqual({ rejected: "Share link names no slip. Pick a slip.", width: 58 });
+    expect(await readLink("#slip=%20&w=58", ids, 80)).toEqual({ rejected: "Share link names no slip. Pick a slip.", width: 58 });
+  });
+
+  it("an unknown slip is refused with its name, cut to 40 characters", async () => {
+    expect(await readLink("#slip=nope&w=58", ids, 80)).toEqual({
+      rejected: "Share link names a slip that does not exist: nope. Pick a slip.",
+      width: 58,
+    });
+    const long = await readLink(`#slip=${"W".repeat(60)}`, ids, 80);
+    expect(long).toEqual({ rejected: unknownSlipMessage("W".repeat(40)), width: 80 });
+  });
+
+  it("a known slip loads at the link's width, or the screen default when it has none", async () => {
+    expect(await readLink("#slip=03-gate-change&w=58", ids, 80)).toEqual({ slip: "03-gate-change", width: 58 });
+    expect(await readLink("#slip=03-gate-change", ids, 58)).toEqual({ slip: "03-gate-change", width: 58 });
+  });
+
+  it("a program link loads; a broken one is refused at the link's width", async () => {
+    const hash = await encodeShare({ source: "root = Card([])", width: 58 });
+    expect(await readLink(`#${hash}`, ids, 80)).toEqual({ source: "root = Card([])", width: 58 });
+    // An unknown or empty slip next to a program: the program wins.
+    expect(await readLink(`#slip=&${hash}`, ids, 80)).toEqual({ source: "root = Card([])", width: 58 });
+    expect(await readLink("#w=58&z=!!!", ids, 80)).toEqual({ rejected: BROKEN_LINK, width: 58 });
+    expect(await readLink("#z=!!!", ids, 58)).toEqual({ rejected: BROKEN_LINK, width: 58 });
+  });
+
+  it("no slip, z or s: no link", async () => {
+    expect(await readLink("", ids, 80)).toBeNull();
+    expect(await readLink("#w=58", ids, 80)).toBeNull();
   });
 });

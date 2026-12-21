@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderSlip } from "../../src/index.js";
 import { printIssues } from "../../src/cli/format.js";
-import { blockReason, downloadable, escposDownload, extraBlockers, pngDownload } from "../src/downloads";
+import { binName, blockReason, downloadable, escposDownload, extraBlockers, pngDownload } from "../src/downloads";
 
 describe("downloads", () => {
   it.each([58, 80] as const)("the .bin is exactly renderSlip().escpos at %i mm", async (width) => {
@@ -10,6 +10,8 @@ describe("downloads", () => {
     const r = await renderSlip(source, { width });
     const d = escposDownload(r, "03-gate-change");
     expect(d.filename).toBe(`03-gate-change-${width}mm.bin`);
+    // The nc hint uses binName() with the selected width; it names the same file.
+    expect(binName("03-gate-change", width)).toBe(d.filename);
     expect(r.ok).toBe(true);
     expect(d.bytes.length).toBeGreaterThan(0);
     expect(Buffer.from(d.bytes).equals(Buffer.from(r.escpos))).toBe(true);

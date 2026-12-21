@@ -36,9 +36,14 @@ export function extraBlockers(result: RenderResult): RenderResult["issues"] {
   return printIssues(result).filter((i) => !result.issues.includes(i));
 }
 
+/** The .bin filename for a slip name at a width, e.g. receipt-58mm.bin. */
+export function binName(name: string, width: number): string {
+  return `${stem(name, width)}.bin`;
+}
+
 /** The exact bytes a printer would get: the renderer's ESC/POS job, untouched. */
 export function escposDownload(result: RenderResult, name: string): Download {
-  return { filename: `${stem(name, result.width)}.bin`, mime: "application/octet-stream", bytes: result.escpos };
+  return { filename: binName(name, result.width), mime: "application/octet-stream", bytes: result.escpos };
 }
 
 /** The renderer's own PNG of the bitmap. */
