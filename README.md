@@ -2,6 +2,8 @@
 
 <!-- OWNER: one or two lines in your own words go here. -->
 
+[Try the virtual receipt printer](https://hemaaanth.github.io/openui-thermal/) (no printer, no API key)
+
 ## An urgent email, a morning checklist and a gate change
 
 <p>
@@ -28,7 +30,7 @@ Open `tasks.png`. Keep `tasks.oui` for the print commands below.
 
 ## Print from an agent
 
-The MCP server gives your agent a `print_openui` tool. You choose the printer. With no printer configured, the server returns a virtual slip.
+The MCP server gives your agent two tools. `get_print_guide` returns the component guide and supported paper widths. `print_openui` renders and prints a slip. If you leave the printer unset, the server reports “No printer configured” and attaches a PNG preview decoded from the printer bytes.
 
 After the [global install](#try-it-without-a-printer), make sure your client can find `openui-thermal` on its `PATH`.
 
@@ -156,22 +158,25 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 
 | Check | Result |
 | --- | --- |
-| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | The owner checked the alert slip and confirmed a clean cut, crisp text and no gaps between raster bands. The QR code scanned with a phone.<br><br>The email triage, morning checklist and gate change printed in full and cut into three separate slips. Borders and rules were sharp. The gate-change QR code scanned.<br><br>The 8×16 labels looked too faint on paper. We changed them to 11×22 with solid two-dot strokes and sent the specimen and gate-change slip to the printer. **The paper check for the new labels is pending.** |
+| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | The alert slip printed and cut cleanly. Text was crisp, with no gaps between raster bands. A phone scanned the QR code.<br><br>The email triage, morning checklist and gate change printed in full and cut into three separate slips. Borders and rules were sharp. The gate-change QR code scanned.<br><br>The 8×16 labels looked too faint on paper. The specimen and gate-change slip were sent to the printer with new 11×22 labels and solid two-dot strokes. **The paper check for the new labels is pending.** |
 | 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
+| Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. The Claude Code and Cursor configurations were not tested end to end on the final commit. |
+| Live virtual printer | Chromium checks at 1440×900 and 390×844 covered page load, three slips, width changes, valid and broken edits, Playback and a copied link. The downloaded `.bin` and `.png` files matched a fresh Node render byte for byte. The page contacted only `hemaaanth.github.io`. Safari, Firefox and real phones were not tested. |
 | Automated tests | `npm test` passed 184 of 184 tests on both Node 20.20.2 and 22.24.0 at [b53e8d0](https://github.com/hemaaanth/openui-thermal/commit/b53e8d0d0fef24a91a759f6cb64d07447be4d149). |
-| Pixel equality | An independent reviewer found a dot-for-dot match between the PNG, decoded ESC/POS and bitmap in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). Our separate check found the same match for 24 of 24 renders (4 basic and 8 showcase examples × 2 widths, full cut). |
+| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). A separate check matched 24 of 24 renders (4 basic and 8 showcase examples × 2 widths, full cut). |
 
 ## Known limits
 
+- The printer must accept ESC/POS `GS v 0` raster graphics at 203 dpi, with 384 dots across for 58 mm paper or 576 dots for 80 mm. This was tested on one 80 mm printer over TCP.
 - The renderer draws text as raster dots with embedded fonts. It does not use printer-native fonts.
+- The one-dot hatch lines in bar charts can look faint or uneven, depending on the print head.
 - MCP skips images and prints their alternative text.
 - On 58 mm paper, a full-width `Stats` row with three columns gives each value 120 dots, with 12 dots between columns. Long values can look crowded. Use shorter values or fewer columns.
 - The main glyph range is U+0020 to U+04FF. Unsupported characters, including emoji, CJK, Arabic and Devanagari, print as replacement glyphs.
 - Text starts at dot 0 with no side margin. A narrower 58 mm head may clip the edges. No 58 mm printer was tested.
 - There is no printer status readback. A successful send cannot detect an empty roll or an open cover.
-- `npm run check:browser` checks for Node imports in the browser bundle. It does not run a browser.
 
 ## Install notes
 
@@ -185,6 +190,6 @@ The `@openuidev/lang-core` install script sends a pseudonymous install event by 
 
 OpenUI Lang 1.3.0 via `@openuidev/lang-core` (`createLibrary`, `generateSystemPrompt`, `createParser`), Terminus ([SIL OFL 1.1](NOTICE)), `fflate` and `qrcode-generator`. Built for the OpenUI "Burn The Chat" hackathon, Wildcard track.
 
-## Licence
+## License
 
 [MIT](LICENSE)
