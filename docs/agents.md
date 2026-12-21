@@ -58,8 +58,6 @@ Add to `.cursor/mcp.json` in a project or `~/.cursor/mcp.json` for your account.
 
 For OpenClaw, choose **Stdio** in **Settings → MCP** and enter the command and arguments. [OpenClaw MCP docs](https://docs.openclaw.ai/tools/mcp)
 
-For BB, configure the underlying Codex or Claude Code client on the machine that will print. BB's shared MCP connections accept HTTP servers.
-
 ## From a checkout
 
 ```sh
