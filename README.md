@@ -163,8 +163,8 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
 | Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. The Claude Code and Cursor configurations were not tested end to end on the final commit. |
-| Live virtual printer | Chromium checks at 1440×900 and 390×844 covered page load, three slips, width changes, valid and broken edits, Playback and a copied link. The downloaded `.bin` and `.png` files matched a fresh Node render byte for byte. The page contacted only `hemaaanth.github.io`. Safari, Firefox and real phones were not tested. |
-| Automated tests | `npm test` passed 184 of 184 tests on both Node 20.20.2 and 22.24.0 at [b53e8d0](https://github.com/hemaaanth/openui-thermal/commit/b53e8d0d0fef24a91a759f6cb64d07447be4d149). |
+| Live virtual printer | Chromium checks of [b53e8d0](https://github.com/hemaaanth/openui-thermal/commit/b53e8d0d0fef24a91a759f6cb64d07447be4d149) at 1440×900 and 390×844 covered page load, three slips, width changes, valid and broken edits, Playback and a copied link. The downloaded `.bin` and `.png` files matched a fresh Node render byte for byte. The page contacted only `hemaaanth.github.io`. Safari, Firefox and real phones were not tested. |
+| Automated tests | `npm test` passed 198 of 198 tests on both Node 20.20.2 and 22.24.0 at [f5e7956](https://github.com/hemaaanth/openui-thermal/commit/f5e7956dc61bc2cb5753b0d254b29b35a1e9ba48). |
 | Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). A separate check matched 24 of 24 renders (4 basic and 8 showcase examples × 2 widths, full cut). |
 
 ## Known limits
