@@ -176,9 +176,9 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
 | Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. The Claude Code and Cursor configurations were not tested end to end on the final commit. |
-| Live virtual printer | Chromium checks of [f5e7956](https://github.com/hemaaanth/openui-thermal/commit/f5e7956dc61bc2cb5753b0d254b29b35a1e9ba48) at 1440×900 and 390×844 passed for load, slips, width changes, valid and broken edits, Playback and link copying (stubbed clipboard). All 16 broken-link checks showed an error and disabled both downloads. The 58 mm gate-change `.bin` and `.png` matched a fresh Node render by SHA-256. The only host contacted was `hemaaanth.github.io`. Safari, Firefox and real phones were not tested. |
-| Automated tests | `npm test` passed 198 of 198 tests on both Node 20.20.2 and 22.24.0 at [f5e7956](https://github.com/hemaaanth/openui-thermal/commit/f5e7956dc61bc2cb5753b0d254b29b35a1e9ba48). |
-| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). A separate check matched 24 of 24 renders (4 basic and 8 showcase examples × 2 widths, full cut). |
+| Live virtual printer | An independent Chromium review ran on a build of the commit merged as [4e5993f](https://github.com/hemaaanth/openui-thermal/commit/4e5993f43d9f874e8d3a8ed163f30603912f3f8e). At six window widths from 1180 to 1920 px, the printer sat 0 px from the center of the page. It moved 0 px across 1,243 layout samples while slips printed. All 96 PNG and `.bin` downloads matched a fresh Node render by SHA-256 (twelve examples × two widths × two formats, at 1440×900 and 390×844). Every broken share link tested showed an error and disabled both downloads. A program over the 600-line limit stayed visible and editable, with downloads off. All 99 requests went to the page's own origin. The files on GitHub Pages matched a fresh build of that commit by SHA-256. Safari, Firefox and real phones were not tested. |
+| Automated tests | `npm test` passed 217 of 217 tests on both Node 20.20.2 and 22.24.0 at [4e5993f](https://github.com/hemaaanth/openui-thermal/commit/4e5993f43d9f874e8d3a8ed163f30603912f3f8e). |
+| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). For the twelve current examples, the browser's PNG and `.bin` downloads at both widths matched a fresh Node render by SHA-256. |
 
 ## Known limits
 
@@ -190,6 +190,8 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 - The main glyph range is U+0020 to U+04FF. Unsupported characters, including emoji, CJK, Arabic and Devanagari, print as replacement glyphs.
 - Text starts at dot 0 with no side margin. A narrower 58 mm head may clip the edges. No 58 mm printer was tested.
 - There is no printer status readback. A successful send cannot detect an empty roll or an open cover.
+- In the virtual printer, **Copy link** on a program over 600 lines copies a link to an empty program.
+- On a phone, a touch drag that starts on the printer body does not scroll the paper. A drag on the paper does.
 
 ## Install notes
 
