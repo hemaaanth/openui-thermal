@@ -1,0 +1,8 @@
+root = Card([top, title, plan, totals, Divider("Tick when done", "dashed"), done, Divider(), week, foot])
+top = Row([Badge("GYM"), Text("Day B, pull")])
+title = Heading("Back and arms")
+plan = Table([Col("Exercise", ["Deadlift", "Barbell row", "Lat pulldown", "Face pull", "Biceps curl"]), Col("Sets", [3, 4, 3, 3, 3], "number"), Col("Reps", [5, 8, 10, 15, 12], "number"), Col("kg", [100, 60, 55, 20, 14], "number")])
+totals = Stats([Stat("Sets", "16"), Stat("Rest", "90 s"), Stat("About", "50 min")])
+done = Checklist("done", [{label: "Warm-up, 5 min rower", checked: false}, {label: "Deadlift", checked: false}, {label: "Barbell row", checked: false}, {label: "Lat pulldown", checked: false}, {label: "Face pull", checked: false}, {label: "Biceps curl", checked: false}])
+week = Progress("Plan, week 3 of 8", 3, 8)
+foot = Text("Next week: deadlift at 102.5 kg.", "small")

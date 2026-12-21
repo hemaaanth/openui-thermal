@@ -1,0 +1,6 @@
+root = Card([top, Divider("double"), main, lines, Divider("Before 09:00", "dashed"), boxes, foot])
+top = Row([Badge("TODAY"), Text("Tue 22 Dec")])
+main = Heading("One thing at a time.")
+lines = List(["The list is long. The next step is small.", "Slow still gets there.", "Done is better than perfect."])
+boxes = Checklist("ground", [{label: "Drink a glass of water", checked: false}, {label: "Ten slow breaths", checked: false}, {label: "Start the first task", checked: false}])
+foot = Text("Tape this where you will see it.", "small")

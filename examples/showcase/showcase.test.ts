@@ -7,7 +7,7 @@ const dir = "examples/showcase/";
 const files = readdirSync(dir).filter((f) => f.endsWith(".oui")).sort();
 
 describe("showcase slips", () => {
-  it("is exactly the twelve desk slips", () => {
+  it("is exactly the nineteen desk and home slips", () => {
     expect(files).toEqual([
       "01-email-triage.oui",
       "02-morning-checklist.oui",
@@ -21,6 +21,13 @@ describe("showcase slips", () => {
       "10-recipe-card.oui",
       "11-focus-block.oui",
       "12-standup.oui",
+      "13-grocery-list.oui",
+      "14-poem.oui",
+      "15-affirmation.oui",
+      "16-habit-tracker.oui",
+      "17-weather-commute.oui",
+      "18-gym-card.oui",
+      "19-monthly-spend.oui",
     ]);
     expect(files).not.toContain("03-gate-change.oui");
   });

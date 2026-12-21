@@ -1,0 +1,8 @@
+root = Card([top, title, Divider("Produce", "dashed"), produce, Divider("Dairy", "dashed"), dairy, Divider("Pantry", "dashed"), pantry, Divider(), totals, foot])
+top = Row([Badge("GROCERIES"), Text("Sat 26 Dec")])
+title = Heading("Weekend shop")
+produce = Checklist("produce", [{label: "2 x lemons", checked: false}, {label: "6 x bananas", checked: false}, {label: "1 x spinach, 200 g bag", checked: false}, {label: "1 kg yellow onions", checked: false}])
+dairy = Checklist("dairy", [{label: "2 L whole milk", checked: false}, {label: "12 x eggs", checked: false}, {label: "1 x butter, 250 g", checked: false}, {label: "1 x plain yogurt, 500 g", checked: false}])
+pantry = Checklist("pantry", [{label: "2 x tinned tomatoes", checked: false}, {label: "1 x spaghetti, 500 g", checked: false}, {label: "1 x olive oil, 500 ml", checked: false}, {label: "1 x coffee beans, 250 g", checked: false}])
+totals = Stats([Stat("Items", "12"), Stat("Aisles", "3"), Stat("Budget", "$45")])
+foot = Text("Two bags are in the car boot.")

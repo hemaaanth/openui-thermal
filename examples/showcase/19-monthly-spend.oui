@@ -1,0 +1,7 @@
+root = Card([top, title, chart, Divider(), rows, used, note])
+top = Row([Badge("SPEND"), Text("November 2026")])
+title = Heading("$2,840 spent")
+chart = Chart("bar", ["Rent", "Food", "Bills", "Car", "Fun", "Other"], [Series("Dollars by category", [1400, 520, 310, 260, 190, 160])])
+rows = Table([Col("Category", ["Rent", "Food", "Bills", "Car", "Fun", "Other", "Total"]), Col("Spent", ["$1,400", "$520", "$310", "$260", "$190", "$160", "$2,840"], "number"), Col("Plan", ["$1,400", "$480", "$330", "$300", "$240", "$250", "$3,000"], "number")])
+used = Progress("Budget used, $3,000", 2840, 3000)
+note = Callout("info", "$160 left", "Food went $40 over plan. Every other line is at or under.")

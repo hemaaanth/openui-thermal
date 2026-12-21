@@ -26,6 +26,13 @@ const META: Record<string, { title: string; note: string; group: Group }> = {
   "10-recipe-card": { title: "Recipe card", note: "For the kitchen counter", group: "Home" },
   "05-package": { title: "Package slip", note: "Where it is now", group: "Home" },
   "07-guest-wifi": { title: "Guest Wi-Fi", note: "Scan to join", group: "Home" },
+  "13-grocery-list": { title: "Grocery list", note: "By aisle, with boxes", group: "Home" },
+  "14-poem": { title: "Poem", note: "For the fridge door", group: "Home" },
+  "15-affirmation": { title: "Daily affirmation", note: "One line for the day", group: "Home" },
+  "16-habit-tracker": { title: "Sleep tracker", note: "The week in seven bars", group: "Home" },
+  "17-weather-commute": { title: "Weather and commute", note: "Leave by, what to take", group: "Home" },
+  "18-gym-card": { title: "Gym card", note: "Leave the phone behind", group: "Home" },
+  "19-monthly-spend": { title: "Monthly spend", note: "Spent against the plan", group: "Home" },
 };
 const ORDER = Object.keys(META);
 const rank = (id: string) => {

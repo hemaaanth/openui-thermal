@@ -107,7 +107,7 @@ describe("readLink: what a URL hash loads", () => {
     const real = readdirSync("examples/showcase")
       .filter((f) => f.endsWith(".oui"))
       .map((f) => f.slice(0, -4));
-    expect(real).toHaveLength(12);
+    expect(real).toHaveLength(19);
     expect(real).not.toContain("03-gate-change");
     for (const gone of ["03-gate-change", "06-daily-metrics", "08-packing-list"]) {
       expect(await readLink(`#w=58&slip=${gone}`, real, 80)).toEqual({ rejected: unknownSlipMessage(gone), width: 58 });
