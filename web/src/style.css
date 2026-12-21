@@ -1,15 +1,52 @@
 /*
   openui-thermal. One screen, no page scroll.
 
-  Desktop: slips on the left, the printer in the middle, the program and the
-  agent setup on the right. Nothing sits under the printer but paper.
+  Desktop: the name, the slips and the agent setup on the left, the printer in
+  the middle, the program on the right. Nothing sits under the printer but paper.
   Phone and tablet: the printer fills the screen. The same panels open as
   sheets from the dock.
 
   The rules that keep the page still: the paper is absolutely positioned and
   moves only by transform, and the paper is the only thing that scrolls. The
-  printer is pinned. No print and no scroll can move any other box.
+  printer is pinned. No print, no scroll and no font can move any other box:
+  the stage takes its size from the window alone.
+
+  Type. Three faces, all in this repo (web/src/fonts, SIL OFL 1.1):
+  IBM Plex Sans for the interface, at 400 and 500 only. IBM Plex Mono for code.
+  Departure Mono, a pixel face, for the name and the small labels. It is drawn
+  on an 11 px grid, so it is set at 11 px or 22 px only (16.5 px on a phone,
+  which is a whole number of device pixels at 2x).
+  Sizes: 11 labels, 12 small text and code, 13 interface, 22 name.
 */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Departure Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/departure-mono-latin-400-normal.woff2") format("woff2");
+}
 
 :root {
   --ink: #1b1b1d;
@@ -23,12 +60,13 @@
   --bad: #c4321f;
   --warn: #a86a00;
   --focus: #2f6fed;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  /* Every fallback has the same 0.6 em step as Plex Mono, so a late font changes no line break. */
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
+  --pixel: "Departure Mono", var(--mono);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dock-h: calc(60px + env(safe-area-inset-bottom, 0px));
-  --foot-h: 52px;
 }
 
 *,
@@ -49,7 +87,7 @@ body {
   overflow: hidden;
   background: var(--rail);
   color: var(--ink);
-  font: 14px/1.45 var(--sans);
+  font: 13px/1.45 var(--sans);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -108,7 +146,7 @@ p {
   border-radius: 7px;
   background: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -137,7 +175,7 @@ p {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: #fff;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -150,21 +188,6 @@ p {
 }
 .btn:active {
   transform: scale(0.96);
-}
-.btn.quiet {
-  border-color: transparent;
-  background: none;
-  color: var(--muted);
-  padding: 0 8px;
-}
-.btn.quiet:hover {
-  background: var(--fill);
-  color: var(--ink);
-}
-.btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-  pointer-events: none;
 }
 .btn.done,
 .copy.done {
@@ -195,38 +218,72 @@ p {
   overscroll-behavior: contain;
 }
 
-.wordmark {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.pitch {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.field {
+/* The name: the mark and the wordmark share one pixel grid. */
+.brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 20px;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
 }
-.field-label,
-.group-label {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
+.mark {
+  flex: none;
+  width: 18px;
+  height: 20px;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.wordmark {
+  font: 22px/22px var(--pixel);
+  white-space: nowrap;
+}
+.masthead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* The repo link: the GitHub mark alone, at the right end of the name row. */
+.repo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  border-radius: 7px;
+  color: var(--faint);
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+.repo svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.repo:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.width-row {
+  flex: none;
 }
 
-.gallery {
-  margin-top: 20px;
+/* Section labels are quiet: small, grey, in the pixel face. */
+.label,
+.group-label {
+  color: var(--muted);
+  font: 11px/16px var(--pixel);
 }
+
 .group + .group {
-  margin-top: 16px;
+  margin-top: 18px;
 }
 .group-label {
-  padding: 0 10px 4px;
+  padding: 0 10px 5px;
 }
 .group ul {
   margin: 0;
@@ -238,13 +295,13 @@ p {
   align-items: center;
   gap: 12px;
   width: 100%;
-  height: 32px;
+  height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: none;
   color: #3c3c40;
-  font-size: 13.5px;
+  font-size: 13px;
   text-align: left;
   transition:
     background-color 120ms,
@@ -260,7 +317,7 @@ p {
   content: attr(data-t);
   height: 0;
   overflow: hidden;
-  font-weight: 550;
+  font-weight: 500;
   visibility: hidden;
   pointer-events: none;
   -webkit-user-select: none;
@@ -271,7 +328,7 @@ p {
   min-width: 0;
   overflow: hidden;
   color: var(--faint);
-  font-size: 12.5px;
+  font-size: 12px;
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -288,17 +345,7 @@ p {
 }
 /* Only the title goes bold. The note keeps its weight, so its text stays where it is. */
 .slip-btn[aria-current="true"] .t {
-  font-weight: 550;
-}
-
-.panel-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 26px;
-  border-top: 1px solid var(--line);
-  color: var(--faint);
-  font-size: 12px;
+  font-weight: 500;
 }
 
 /* ── Stage ──────────────────────────────────────────────── */
@@ -373,51 +420,16 @@ p {
     inset 0 1px 2px rgba(0, 0, 0, 0.9),
     0 1px 0 rgba(255, 255, 255, 0.08);
 }
-.printer-name {
-  position: absolute;
-  bottom: 31px;
-  left: calc(22px + var(--bleed, 0px));
-  color: rgba(255, 255, 255, 0.4);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .controls {
   position: absolute;
   right: calc(16px + var(--bleed, 0px));
   bottom: 23px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #41d98a;
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.55),
-    0 0 7px rgba(65, 217, 138, 0.75);
-}
-[data-led="busy"] .led {
-  animation: blink 160ms steps(1) infinite;
-}
-[data-led="error"] .led {
-  background: #ff5b47;
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.55),
-    0 0 7px rgba(255, 91, 71, 0.8);
-}
-@keyframes blink {
-  50% {
-    opacity: 0.25;
-  }
 }
 .key {
+  /* A fixed box: the label's font cannot change its size. */
+  width: 62px;
   height: 30px;
-  padding: 0 15px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: linear-gradient(180deg, #4d4e52, #3a3b3e);
@@ -427,8 +439,7 @@ p {
     0 2px 3px rgba(0, 0, 0, 0.45);
   color: rgba(255, 255, 255, 0.9);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 500;
   transition:
     transform 160ms var(--spring),
     box-shadow 80ms;
@@ -683,45 +694,24 @@ canvas.ink.smooth {
 }
 .code-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 44px;
-  padding: 0 18px;
-  font-size: 12px;
+  height: 64px;
+  padding: 0 16px;
 }
 .file {
   overflow: hidden;
-  color: var(--muted);
-  font-family: var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Says something only when the program cannot print. */
 .status {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-}
-.status::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--faint);
-}
-.status.ok::before {
-  background: var(--good);
-}
-.status.warn::before {
-  background: var(--warn);
-}
-.status.bad {
   color: var(--bad);
-}
-.status.bad::before {
-  background: var(--bad);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .editor {
@@ -730,14 +720,13 @@ canvas.ink.smooth {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 1px solid var(--line);
   cursor: text;
 }
 .code {
   position: relative;
   min-height: 100%;
-  padding: 12px 0 calc(12px + var(--issues-h, 0px));
-  font: 12.5px/1.62 var(--mono);
+  padding: 0 0 calc(16px + var(--issues-h, 0px));
+  font: 12px/1.6 var(--mono);
   font-variant-ligatures: none;
 }
 .lines,
@@ -746,23 +735,28 @@ canvas.ink.smooth {
   overflow-wrap: anywhere;
   tab-size: 2;
 }
+/*
+  A statement that wraps continues under its own first character. The line
+  number sits in the 40px gutter, so no wrapped row runs under a number.
+*/
 .lines {
   counter-reset: line;
   color: var(--ink);
 }
 .lines > div {
   position: relative;
-  padding: 0 14px 0 44px;
+  padding: 0 12px 0 40px;
   counter-increment: line;
 }
 .lines > div::before {
   content: counter(line);
   position: absolute;
   left: 0;
-  width: 32px;
+  width: 28px;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  text-indent: 0;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -801,13 +795,13 @@ canvas.ink.smooth {
 }
 #source {
   position: absolute;
-  top: 12px;
-  left: 44px;
+  top: 0;
+  left: 40px;
   display: block;
-  width: calc(100% - 44px);
-  height: calc(100% - 12px);
+  width: calc(100% - 40px);
+  height: 100%;
   margin: 0;
-  padding: 0 14px 0 0;
+  padding: 0 12px 0 0;
   border: 0;
   border-radius: 0;
   outline: none;
@@ -828,7 +822,7 @@ canvas.ink.smooth {
 .issues {
   position: absolute;
   right: 0;
-  bottom: var(--foot-h);
+  bottom: 0;
   left: 0;
   max-height: 38%;
   margin: 0;
@@ -850,8 +844,8 @@ canvas.ink.smooth {
   border: 0;
   border-radius: 6px;
   background: none;
-  font-size: 12.5px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.45;
   text-align: left;
 }
 .issue:hover:enabled {
@@ -873,108 +867,99 @@ canvas.ink.smooth {
   color: var(--warn);
 }
 
-.code-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: var(--foot-h);
-  padding: 0 10px 0 14px;
-  border-top: 1px solid var(--line);
-}
-.spacer {
-  flex: 1;
-}
-.save-label {
-  margin-right: 2px;
-  color: var(--faint);
-  font-size: 12px;
-}
-
 /* ── Agent setup ────────────────────────────────────────── */
 
-.panel-agent .panel-body {
-  padding: 22px 18px 28px;
+.agent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
 }
-.title {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+.agent-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
-.lede {
-  margin-top: 6px;
-  color: var(--muted);
+.step-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.step-head h3 {
   font-size: 13px;
-  line-height: 1.5;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.steps {
-  margin: 24px 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
+.step-head .fine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.steps > li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 10px;
-  counter-increment: step;
+/* Three names of three lengths: each takes what it needs, the row fills the box. */
+.agent-step .seg {
+  display: flex;
 }
-.steps > li + li {
-  margin-top: 26px;
-}
-.steps > li::before {
-  content: counter(step);
-  grid-row: 1;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 20px;
-  text-align: center;
-}
-.steps > li > * {
-  grid-column: 2;
-}
-.steps h3 {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 22px;
-}
-.steps .seg {
-  justify-self: start;
-}
-.steps .btn {
-  justify-self: start;
-}
-.steps .fine {
-  margin-top: -3px;
+.agent-step .seg button {
+  flex: 1 1 auto;
+  padding: 0 8px;
 }
 .snippet {
-  position: relative;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 8px;
   background: var(--fill);
+}
+/* A setup snippet: where it goes on top, then the text. One height for all three, so the box never jumps. */
+.snippet.tall {
+  flex-direction: column;
+  align-items: stretch;
+}
+.snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 32px;
+  padding-left: 11px;
+}
+.where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #snippet-setup .snippet:not([data-on]) {
   display: none;
 }
+/* One command is one line. A long one scrolls sideways; it never breaks inside a word. */
 .snippet pre {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  padding: 11px 13px;
-  font: 12.5px/1.6 var(--mono);
+  padding: 7px 11px;
+  overflow: auto;
+  font: 12px/18px var(--mono);
   font-variant-ligatures: none;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
+  scrollbar-width: none;
 }
-/* One argument is one unit: it wraps whole. Only an argument wider than the block breaks inside. */
-.snippet .arg {
-  display: inline-block;
-  max-width: 100%;
-  vertical-align: top;
+.snippet pre::-webkit-scrollbar {
+  display: none;
+}
+.snippet pre:focus-visible {
+  outline-offset: -2px;
+}
+.snippet:not(.tall) pre {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+}
+.snippet.tall pre {
+  height: 62px;
+  padding-top: 0;
 }
 .snippet[data-shell] code::before {
   content: "$ ";
@@ -983,76 +968,103 @@ canvas.ink.smooth {
   user-select: none;
 }
 .copy {
-  float: right;
-  height: 26px;
-  margin: -4px -6px 2px 12px;
-  font-family: var(--sans);
-  padding: 0 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: #fff;
-  font-size: 11.5px;
-  font-weight: 500;
-  transition: transform 200ms var(--spring);
+  flex: none;
+  min-width: 54px;
+  height: 24px;
+  margin: 0 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 500 12px var(--sans);
+  transition:
+    background-color 120ms,
+    color 120ms,
+    transform 200ms var(--spring);
 }
 .copy:hover {
-  background: var(--rail);
+  background: #fff;
+  color: var(--ink);
 }
 .copy:active {
   transform: scale(0.94);
 }
-.more {
-  margin-top: 26px;
-  padding-left: 34px;
+.agent-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 12px;
+}
+.agent-foot .link {
+  color: var(--muted);
+}
+.agent-foot .link:hover {
+  color: var(--ink);
 }
 
 /* ── Desktop: three columns ─────────────────────────────── */
 
 @media (min-width: 1180px) {
-  /* The two rails are the same width, so the printer is at the centre of the window. */
+  /*
+    The two side columns are the same width, so the printer is at the centre of
+    the window. They take all the room the 80 mm printer does not need.
+  */
   body {
-    --side: clamp(300px, calc((100vw - 760px) / 2), 400px);
+    --side: clamp(300px, calc((100vw - 736px) / 2), 520px);
     grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
   .topbar,
   .dock,
   .scrim,
-  .grip {
+  .grip,
+  .phone-only {
     display: none;
   }
   .panel-slips {
+    grid-column: 1;
+    grid-row: 1;
     border-right: 1px solid var(--line);
   }
-  .panel-slips .panel-body {
-    padding: 22px 16px 16px;
+  .masthead {
+    padding: 21px 20px 0;
   }
-  .panel-slips .brand,
-  .panel-slips .field {
-    padding: 0 10px;
+  .width-row {
+    padding: 18px 20px 0;
+  }
+  /* The slip list is what gives when the window is short. It scrolls here; the box below stays. */
+  .gallery {
+    margin-top: 20px;
+    padding: 0 10px 16px;
   }
   /* One line per slip. The note is the tooltip. */
   .slip-btn .n {
     display: none;
   }
-  .rail-right {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
+  .panel-agent {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 0 12px 12px;
+    border-right: 1px solid var(--line);
+  }
+  /* Its own thing: a white card set into the column. */
+  .agent-box {
+    padding: 13px 14px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(20, 20, 25, 0.04);
+  }
+  .stage-wrap {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+  .panel-code {
+    grid-column: 3;
+    grid-row: 1 / -1;
     border-left: 1px solid var(--line);
-    background: var(--rail);
-  }
-  .tabs {
-    display: grid;
-    margin: 14px 16px 2px;
-  }
-  .rail-right .panel {
-    flex: 1;
-  }
-  body[data-tab="code"] .panel-agent,
-  body[data-tab="agent"] .panel-code {
-    display: none;
   }
 }
 
@@ -1066,16 +1078,24 @@ canvas.ink.smooth {
   .desk-only {
     display: none !important;
   }
-  .rail-right {
-    display: contents;
-  }
   .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--rail);
+  }
+  .topbar .brand {
+    gap: 7px;
+  }
+  .topbar .mark {
+    width: 13.5px;
+    height: 15px;
+  }
+  .topbar .wordmark {
+    font-size: 16.5px;
   }
   .scene {
     --top: 18px;
@@ -1090,10 +1110,6 @@ canvas.ink.smooth {
     width: 56px;
     height: 6px;
     margin-left: -28px;
-  }
-  .printer-name {
-    bottom: 22px;
-    left: calc(16px + var(--bleed, 0px));
   }
   .controls {
     right: calc(18px + var(--bleed, 0px));
@@ -1127,7 +1143,7 @@ canvas.ink.smooth {
     border-radius: 12px;
     background: none;
     color: var(--muted);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 500;
     transition:
       background-color 120ms,
@@ -1158,8 +1174,8 @@ canvas.ink.smooth {
     border-radius: 21px;
     background: var(--ink);
     color: #fff;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 500;
     transition: transform 220ms var(--spring);
   }
   .dock-print:active {
@@ -1208,6 +1224,21 @@ canvas.ink.smooth {
   .panel-code {
     height: min(58dvh, 520px);
   }
+  /* The agent sheet is as tall as what is in it. */
+  .panel-agent {
+    height: auto;
+  }
+  .agent-box {
+    padding: 2px 20px 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .agent-box > .label {
+    font-size: 11px;
+  }
+  .snippet pre {
+    font-size: 13px;
+  }
   body[data-sheet="slips"] .panel-slips,
   body[data-sheet="code"] .panel-code,
   body[data-sheet="agent"] .panel-agent {
@@ -1236,28 +1267,12 @@ canvas.ink.smooth {
     background: var(--line-strong);
   }
 
-  .panel-slips .panel-body {
-    padding: 2px 10px 12px;
-  }
-  .panel-slips .brand {
-    padding: 0 10px 4px;
-  }
-  .panel-slips .brand .wordmark {
-    display: none;
-  }
-  .panel-slips .pitch {
-    margin-top: 0;
-    font-size: 13px;
-  }
   .gallery {
-    margin-top: 14px;
+    padding: 2px 10px 12px;
   }
   .slip-btn {
     height: 44px;
     font-size: 15px;
-  }
-  .panel-foot {
-    padding: 12px 20px;
   }
   .code-head {
     height: 34px;
@@ -1265,11 +1280,12 @@ canvas.ink.smooth {
   .code {
     font-size: 13px;
   }
-  .btn {
+  .btn,
+  .copy {
     height: 34px;
   }
-  .panel-agent .panel-body {
-    padding-top: 6px;
+  .seg button {
+    font-size: 13px;
   }
 }
 
