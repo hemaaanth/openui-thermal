@@ -1,0 +1,7 @@
+root = Card([top, title, chart, stats, note, Divider("At the door", "dashed"), door])
+top = Row([Badge("MORNING"), Text("Tue 22 Dec")])
+title = Heading("Rain from 16:00")
+chart = Chart("line", ["07h", "09h", "11h", "13h", "15h", "17h", "19h"], [Series("Temperature in C", [1, 2, 4, 6, 5, 3, 2])])
+stats = Stats([Stat("High", "6 C"), Stat("Low", "1 C"), Stat("Rain", "70%")])
+note = Callout("warning", "Leave by 08:05", "Line 4 runs 10 min late. The 08:14 train gets in at 08:52.")
+door = Checklist("door", [{label: "Umbrella", checked: false}, {label: "Gloves", checked: false}, {label: "Transit card", checked: false}, {label: "Laptop charger", checked: false}])

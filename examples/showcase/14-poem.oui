@@ -1,0 +1,8 @@
+root = Card([top, Divider("double"), title, s1, s2, s3, Divider("dashed"), poet, book])
+top = Row([Badge("POEM"), Text("Keepsake")])
+title = Heading("Hope")
+s1 = Stack([Text("Hope is the thing with feathers", "small"), Text("That perches in the soul,", "small"), Text("And sings the tune without the words,", "small"), Text("And never stops at all,", "small")], "column", "none")
+s2 = Stack([Text("And sweetest in the gale is heard;", "small"), Text("And sore must be the storm", "small"), Text("That could abash the little bird", "small"), Text("That kept so many warm.", "small")], "column", "none")
+s3 = Stack([Text("I've heard it in the chillest land,", "small"), Text("And on the strangest sea;", "small"), Text("Yet, never, in extremity,", "small"), Text("It asked a crumb of me.", "small")], "column", "none")
+poet = Text("Emily Dickinson", "bold")
+book = Text("Poems: Second Series, 1891", "small")
