@@ -28,6 +28,19 @@ openui-thermal preview tasks.oui -o tasks.png
 
 Open `tasks.png`. Keep `tasks.oui` for the print commands below.
 
+## Why openui-thermal wins Wildcard (Playing with Fire)
+
+| Criterion | What it does | Proof |
+| --- | --- | --- |
+| Originality | An agent can put an OpenUI Lang checklist on receipt paper. It can use `get_print_guide` and `print_openui` over [MCP](#print-from-an-agent) or run the [CLI](#print-from-a-shell). | [Email triage, checklist and meeting brief](#an-urgent-email-a-morning-checklist-and-a-meeting-brief) |
+| Real demo | Six slips printed on an 80 mm ESC/POS printer over TCP and were checked by hand. The virtual printer shows the same dots. Its PNG and `.bin` downloads match the Node render byte for byte. | [What was tested](#what-was-tested) · [Download code](web/src/downloads.ts) |
+| Reaction | Tear off a slip. Tick the boxes with a pen. Scan a QR code. | [Open the virtual printer](https://hemaaanth.github.io/openui-thermal/) and press **Print**. No API key needed. |
+| OpenUI in the loop | The model answers in OpenUI Lang 1.3.0. The [parser](src/core/program.ts) uses [`@openuidev/lang-core` 1.3.0](package.json). | [The library](src/core/library.ts) uses `defineComponent` and `createLibrary` for [20 printable components](#the-slip-language). `generateSystemPrompt` builds the model's instructions from that library. |
+
+The [default MCP limits](#print-from-an-agent) are 600 mm per slip, 10 copies per minute and 1,500 mm per minute. The [small labels](docs/slips/label-specimen-80.png) use an embedded 11×22 Terminus font with two-dot strokes, checked on 80 mm paper.
+
+[Hardware checks](#known-limits) covered one 80 mm printer and one roll (two of twelve current examples on paper, ten on virtual paper only) and excluded 58 mm printers, USB and OS print queues.
+
 ## Print from an agent
 
 The MCP server gives your agent two tools. `get_print_guide` returns the component guide and supported paper widths. `print_openui` renders and prints a slip. If you leave the printer unset, the server reports “No printer configured” and attaches a PNG preview decoded from the printer bytes.
