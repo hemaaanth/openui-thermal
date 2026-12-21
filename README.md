@@ -156,17 +156,18 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 
 | Check | Result |
 | --- | --- |
-| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | One [alert slip](docs/slips/alert-80.png) printed at 576 × 696 dots, 87 mm. The owner confirmed a clean cut, crisp text and no gaps between raster bands. The QR code scanned with a phone. |
+| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | The owner checked the alert slip and confirmed a clean cut, crisp text and no gaps between raster bands. The QR code scanned with a phone.<br><br>The email triage, morning checklist and gate change printed in full and cut into three separate slips. Borders and rules were sharp. The gate-change QR code scanned.<br><br>The 8×16 labels looked too faint on paper. We changed them to 11×22 with solid two-dot strokes and sent the specimen and gate-change slip to the printer. **The paper check for the new labels is pending.** |
 | 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
-| Automated tests | `npm test` passed 118 of 118 tests on both Node 20.20.2 and 22.24.0 at [d0ac04b](https://github.com/hemaaanth/openui-thermal/commit/d0ac04b05a1cdc609e323923510913dab4804229). |
+| Automated tests | `npm test` passed 184 of 184 tests on both Node 20.20.2 and 22.24.0 at [b53e8d0](https://github.com/hemaaanth/openui-thermal/commit/b53e8d0d0fef24a91a759f6cb64d07447be4d149). |
 | Pixel equality | An independent reviewer found a dot-for-dot match between the PNG, decoded ESC/POS and bitmap in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). Our separate check found the same match for 24 of 24 renders (4 basic and 8 showcase examples × 2 widths, full cut). |
 
 ## Known limits
 
 - The renderer draws text as raster dots with embedded fonts. It does not use printer-native fonts.
 - MCP skips images and prints their alternative text.
+- On 58 mm paper, a full-width `Stats` row with three columns gives each value 120 dots, with 12 dots between columns. Long values can look crowded. Use shorter values or fewer columns.
 - The main glyph range is U+0020 to U+04FF. Unsupported characters, including emoji, CJK, Arabic and Devanagari, print as replacement glyphs.
 - Text starts at dot 0 with no side margin. A narrower 58 mm head may clip the edges. No 58 mm printer was tested.
 - There is no printer status readback. A successful send cannot detect an empty roll or an open cover.
