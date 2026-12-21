@@ -97,6 +97,26 @@ export function paperCss(width: PaperWidth, scale: Scale, availableCss = Infinit
 }
 
 /**
+ * Where the printer body and the paper sit in a stage `room` CSS px wide.
+ * index.html holds the same math for the first paint, before this module
+ * loads. test/page.test.ts compares the two.
+ */
+export function rig(room: number, dpr: number, w: PaperWidth) {
+  const snap = (v: number) => Math.round(v * dpr) / dpr;
+  const scale = pickScale(room, dpr, w);
+  const paperW = snap(paperCss(w, scale, room));
+  // The printer keeps one body size for both papers. When an 80 mm strip cannot
+  // sit inside the stage with a body around it, the body runs off both edges.
+  const paper80 = paperCss(80, pickScale(room, dpr, 80), room);
+  const fits = paper80 + 2 * 20 <= room - 16;
+  const pad = Math.min(28, (room - 16 - paper80) / 2);
+  const bleed = fits ? 0 : 24;
+  const bodyW = snap(fits ? paper80 + 2 * pad : room + 2 * bleed);
+  const rigX = snap((room - bodyW) / 2);
+  return { scale, paperW, bodyW, bleed, rigX };
+}
+
+/**
  * How a print is stepped. The strip leaves the slot in equal jumps, never a glide.
  * Long slips take bigger jumps (whole 1 mm units) so no print runs past MAX_PRINT_MS.
  */
@@ -303,21 +323,13 @@ export class Paper {
   private layout() {
     const w = this.paperWidth;
     const room = this.room;
-    this.scale = pickScale(room, this.dpr, w);
-    const s = this.scale.css;
+    const { scale, paperW, bodyW, bleed, rigX } = rig(room, this.dpr, w);
+    this.scale = scale;
+    const s = scale.css;
     const b = this.bitmap;
     const style = this.scene.style;
-    const paperW = this.snap(paperCss(w, this.scale, room));
-    // The printer keeps one body size for both papers. When an 80 mm strip cannot
-    // sit inside the stage with a body around it, the body runs off both edges.
-    const paper80 = paperCss(80, pickScale(room, this.dpr, 80), room);
-    const fits = paper80 + 2 * 20 <= room - 16;
-    const pad = Math.min(28, (room - 16 - paper80) / 2);
-    const bleed = fits ? 0 : 24;
-    const bodyW = this.snap(fits ? paper80 + 2 * pad : room + 2 * bleed);
     const inkW = DOTS[w] * s;
     const inkH = (b ? b.height : 0) * s;
-    const rigX = this.snap((room - bodyW) / 2);
     this.geo = {
       x: rigX + this.snap((bodyW - paperW) / 2),
       w: paperW,

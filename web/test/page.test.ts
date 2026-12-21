@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { renderSlip } from "../../src/index.js";
 import { editorRows } from "../src/highlight";
 import { MAX_SOURCE_LINES } from "../src/limits";
-import { bitmapToImageData } from "../src/paper";
+import { bitmapToImageData, rig } from "../src/paper";
 
 const css = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 /** The declarations of the first rule whose selector is exactly `selector`. */
@@ -123,6 +123,40 @@ describe("the page structure", () => {
     expect(css).toMatch(/\.lines > div \{\n  position: relative;\n  padding: 0 12px 0 40px;/);
     expect(css).toMatch(/#source \{[^}]*\n  left: 40px;[^}]*\n  padding: 0 12px 0 0;/);
     expect(css).not.toContain("text-indent: 2ch");
+  });
+
+  it("places the printer in the first paint exactly where main.ts keeps it", () => {
+    const script = /<script>\n([\s\S]*?)\/\* apply \*\//.exec(html)![1];
+    const firstRig = new Function(`${script}; return firstRig;`)() as (room: number, dpr: number, w: number) => Record<string, number>;
+    let n = 0;
+    for (const dpr of [1, 1.25, 1.5, 1.75, 2, 2.5, 2.625, 3, 3.5, 4]) {
+      for (let room = 280; room <= 1400; room += 1) {
+        for (const w of [58, 80] as const) {
+          const { scale: _, ...want } = rig(room, dpr, w);
+          expect(firstRig(room, dpr, w), `${room}px at DPR ${dpr}, ${w} mm`).toEqual(want);
+          n++;
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(20000);
+    // The script comes before the printer in the document, so no paint can show the printer without it.
+    expect(html.indexOf("/* apply */")).toBeLessThan(html.indexOf('class="printer"'));
+  });
+
+  it("Print does nothing while a share link is refused", () => {
+    expect(main).toMatch(/async function print\(\) \{\n  \/\/[^\n]*\n  if \(state\.refused\) return;/);
+    expect(main).toMatch(/refuse\(message\);\n  state\.refused = true;/);
+    expect(main).toContain("if (!andPrint || state.refused) {");
+  });
+
+  it("keeps the phone Print button and the top bar the same size whatever font is loaded", () => {
+    expect(css).toMatch(/grid-template-columns: repeat\(3, minmax\(0, 1fr\)\) 90px;/);
+    expect(css).toMatch(/\.dock-print \{[^}]*\n    width: 82px;/);
+    expect(css).toMatch(/\.topbar \{[^}]*\n    height: calc\(49px \+ env\(safe-area-inset-top, 0px\)\);/);
+  });
+
+  it("gives every agent snippet one height, so the box does not resize on a switch", () => {
+    expect(css).toMatch(/\.snippet\.tall pre \{\n  flex: none;\n  height: 62px;/);
   });
 
   it("says nothing about a program that prints", () => {

@@ -27,6 +27,8 @@ const state = {
   slip: null as Slip | null,
   /** The render on the paper. While editing it can be an older good print. */
   shown: null as RenderResult | null,
+  /** A share link was refused and nothing was loaded since. Print has nothing to print. */
+  refused: false,
 };
 /** Source, width and the last render. */
 const job = new PrintJob();
@@ -217,6 +219,7 @@ function charTop(row: HTMLElement, col: number): number | null {
 // ── Editor ───────────────────────────────────────────────
 let editTimer = 0;
 editor.addEventListener("input", () => {
+  state.refused = false;
   state.slip = null;
   markGallery();
   clearTimeout(editTimer);
@@ -291,6 +294,7 @@ function loadSlip(slip: Slip, mode: "print" | "instant", draw = true) {
   clearTimeout(editTimer);
   clearTimeout(pickTimer);
   hideRefusalToast();
+  state.refused = false;
   state.slip = slip;
   editor.value = slip.source;
   job.setSource(slip.source);
@@ -315,7 +319,8 @@ function setWidth(width: PaperWidth, andPrint: boolean) {
   job.setWidth(width);
   showGuideSize();
   widthButtons.forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.width) === width)));
-  if (!andPrint) {
+  // A refused link has no program: the width changes, nothing prints.
+  if (!andPrint || state.refused) {
     refit();
     return;
   }
@@ -324,6 +329,8 @@ function setWidth(width: PaperWidth, andPrint: boolean) {
 
 // ── Print, skip, tear ────────────────────────────────────
 async function print() {
+  // A refused link stays refused: its reason and the address stay as they are.
+  if (state.refused) return;
   clearTimeout(editTimer);
   clearTimeout(pickTimer);
   await render(editor.value, "print");
@@ -591,6 +598,7 @@ async function readHash(): Promise<boolean> {
   clearTimeout(editTimer);
   clearTimeout(pickTimer);
   hideRefusalToast();
+  state.refused = false;
   setWidth(link.width, false);
   state.slip = null;
   editor.value = link.source;
@@ -613,6 +621,7 @@ function rejectLink(message: string, width: PaperWidth) {
   editor.value = "";
   markGallery();
   refuse(message);
+  state.refused = true;
   // The issue list is inside a sheet on a phone; say it where the visitor is looking too.
   toast(message, 0, true);
 }

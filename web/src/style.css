@@ -254,7 +254,7 @@ p {
   height: 28px;
   margin-right: -6px;
   border-radius: 7px;
-  color: var(--faint);
+  color: var(--muted);
   transition:
     background-color 120ms,
     color 120ms;
@@ -722,6 +722,11 @@ canvas.ink.smooth {
   overscroll-behavior: contain;
   cursor: text;
 }
+/* The textarea has no outline of its own. Its frame shows where the keyboard is, and moves nothing. */
+.editor:focus-within {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
 .code {
   position: relative;
   min-height: 100%;
@@ -958,6 +963,7 @@ canvas.ink.smooth {
   mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
 }
 .snippet.tall pre {
+  flex: none;
   height: 62px;
   padding-top: 0;
 }
@@ -1083,9 +1089,16 @@ canvas.ink.smooth {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    /* A fixed height: a late font cannot move the stage under it. */
+    height: calc(49px + env(safe-area-inset-top, 0px));
     padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 16px;
     border-bottom: 1px solid var(--line);
     background: var(--rail);
+  }
+  /* A fixed width for the same reason: the switch keeps its place when the font arrives. */
+  .topbar .seg button {
+    width: 66px;
+    padding: 0;
   }
   .topbar .brand {
     gap: 7px;
@@ -1124,7 +1137,8 @@ canvas.ink.smooth {
     position: relative;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    /* Print has a fixed column: a late font cannot move or resize it. */
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 90px;
     align-items: center;
     gap: 4px;
     height: var(--dock-h);
@@ -1169,7 +1183,8 @@ canvas.ink.smooth {
   .dock-print {
     height: 42px;
     margin-left: 8px;
-    padding: 0 24px;
+    padding: 0;
+    width: 82px;
     border: 0;
     border-radius: 21px;
     background: var(--ink);
