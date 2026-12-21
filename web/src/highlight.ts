@@ -1,3 +1,5 @@
+import { sourceTooLarge } from "./limits";
+
 // A small line tokenizer for OpenUI Lang, for the editor's colours only. It never
 // decides what prints: the renderer parses the source itself.
 
@@ -32,4 +34,16 @@ export function highlightLine(line: string): Token[] {
     else out.push(["punct", m[5]]);
   }
   return out;
+}
+
+/**
+ * What the editor draws under the caret. Within the limits: one row of coloured
+ * tokens per source line. Over them: the whole text as one plain block, so the
+ * text stays readable and editable while the page says why it does not print.
+ * The plain block costs one node, however many lines there are.
+ */
+export type EditorRows = { plain: true; text: string } | { plain: false; rows: Token[][] };
+export function editorRows(source: string): EditorRows {
+  if (sourceTooLarge(source)) return { plain: true, text: source };
+  return { plain: false, rows: source.split("\n").map(highlightLine) };
 }

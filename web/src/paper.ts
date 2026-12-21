@@ -125,13 +125,13 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
  * its native size, one canvas pixel per printer dot.
  *
  * Nothing here takes part in page layout. The strip is absolutely positioned in
- * the scene and moves only by `transform`, so a print cannot move anything else.
- * The scene gets its full height once, before the first step of a print.
+ * the chute and moves only by `transform`, so a print cannot move anything else.
+ * The chute is the only scroller. Its run gets its full length once, before the
+ * first step of a print. The printer is outside it and never scrolls.
  */
 export class Paper {
   readonly el: HTMLElement;
   private scene: HTMLElement;
-  private chute: HTMLElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private bitmap: Bitmap | null = null;
@@ -141,14 +141,13 @@ export class Paper {
   private dpr = 1;
   private raf = 0;
   private settleTimer = 0;
-  /** Laid-out strip: left edge in the rig, width, full height, and the length that hangs out. CSS px. */
+  /** Laid-out strip: left edge in the stage, width, full height, and the length that hangs out. CSS px. */
   private geo = { x: 0, w: 0, h: 0, hang: 0 };
   state: PaperState = "empty";
   onState: (state: PaperState, was: PaperState) => void = () => {};
 
   constructor(scene: HTMLElement) {
     this.scene = scene;
-    this.chute = scene.querySelector(".chute") as HTMLElement;
     this.el = scene.querySelector(".slip") as HTMLElement;
     this.canvas = scene.querySelector("canvas.ink") as HTMLCanvasElement;
     this.ctx = this.canvas.getContext("2d")!;
@@ -295,7 +294,7 @@ export class Paper {
     ghost.style.width = `${this.geo.w}px`;
     ghost.style.height = `${this.geo.h}px`;
     (ghost.querySelector("canvas") as HTMLCanvasElement).getContext("2d")!.drawImage(this.canvas, 0, 0);
-    this.chute.insertBefore(ghost, this.el);
+    this.el.parentElement!.insertBefore(ghost, this.el);
     const done = () => ghost.remove();
     ghost.addEventListener("animationend", done, { once: true });
     setTimeout(done, 800);
@@ -318,8 +317,9 @@ export class Paper {
     const bodyW = this.snap(fits ? paper80 + 2 * pad : room + 2 * bleed);
     const inkW = DOTS[w] * s;
     const inkH = (b ? b.height : 0) * s;
+    const rigX = this.snap((room - bodyW) / 2);
     this.geo = {
-      x: this.snap((bodyW - paperW) / 2),
+      x: rigX + this.snap((bodyW - paperW) / 2),
       w: paperW,
       h: this.snap(LEAD_PX + inkH + TAIL_PX),
       hang: b ? this.snap(LEAD_PX + inkH + TAIL_PX - TUCK_PX) : 0,
@@ -327,7 +327,7 @@ export class Paper {
     style.setProperty("--paper-w", `${paperW}px`);
     style.setProperty("--body-w", `${bodyW}px`);
     style.setProperty("--bleed", `${bleed}px`);
-    style.setProperty("--rig-x", `${this.snap((room - bodyW) / 2)}px`);
+    style.setProperty("--rig-x", `${rigX}px`);
     style.setProperty("--slip-x", `${this.geo.x}px`);
     style.setProperty("--slip-h", `${this.geo.h}px`);
     style.setProperty("--hang", `${this.geo.hang}px`);
