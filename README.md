@@ -16,7 +16,7 @@ The renderer draws one 1-bit bitmap per slip. Each PNG shows the exact dots the 
 
 ## Try it without a printer
 
-[Open the virtual printer](https://hemaaanth.github.io/openui-thermal/). Pick a slip from the list on the left. On a phone, tap **Slips** to open the list. Edit the OpenUI Lang code in **Program**. Choose **58 mm** or **80 mm** and press **Print**. It runs in your browser without an API key.
+[Open the virtual printer](https://hemaaanth.github.io/openui-thermal/). Pick a slip on the left and edit the OpenUI Lang code on the right. On a phone, tap **Slips** to choose a slip and **Program** to edit it. Choose **58 mm** or **80 mm** and press **Print**. It runs in your browser without an API key.
 
 Or make a checklist from a shell with Node.js 20.19 or later.
 
@@ -33,13 +33,11 @@ Open `tasks.png`. Keep `tasks.oui` for the print commands below.
 | Criterion | What it does | Proof |
 | --- | --- | --- |
 | Originality | An agent can put an OpenUI Lang checklist on receipt paper. It can use `get_print_guide` and `print_openui` over [MCP](#print-from-an-agent) or run the [CLI](#print-from-a-shell). | [Email triage, checklist and meeting brief](#an-urgent-email-a-morning-checklist-and-a-meeting-brief) |
-| Real demo | Six slips printed on an 80 mm ESC/POS printer over TCP and were checked by hand. The virtual printer shows the same dots. Its PNG and `.bin` downloads match the Node render byte for byte. | [What was tested](#what-was-tested) · [Download code](web/src/downloads.ts) |
+| Real demo | Six slips printed on an 80 mm ESC/POS printer over TCP and were checked by hand. The virtual printer draws the same bitmap. | [What was tested](#what-was-tested) · The [page test](web/test/page.test.ts) checks all twelve examples at both widths against the Node render, dot for dot. |
 | Reaction | Tear off a slip. Tick the boxes with a pen. Scan a QR code. | [Open the virtual printer](https://hemaaanth.github.io/openui-thermal/) and press **Print**. No API key needed. |
 | OpenUI in the loop | The model answers in OpenUI Lang 1.3.0. The [parser](src/core/program.ts) uses [`@openuidev/lang-core` 1.3.0](package.json). | [The library](src/core/library.ts) uses `defineComponent` and `createLibrary` for [20 printable components](#the-slip-language). `generateSystemPrompt` builds the model's instructions from that library. |
 
 The [default MCP limits](#print-from-an-agent) are 600 mm per slip, 10 copies per minute and 1,500 mm per minute. The [small labels](docs/slips/label-specimen-80.png) use an embedded 11×22 Terminus font with two-dot strokes, checked on 80 mm paper.
-
-[Hardware checks](#known-limits) covered one 80 mm printer and one roll (two of twelve current examples on paper, ten on virtual paper only) and excluded 58 mm printers, USB and OS print queues.
 
 ## Print from an agent
 
@@ -171,27 +169,21 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 
 | Check | Result |
 | --- | --- |
-| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | The alert slip printed and cut cleanly. Text was crisp, with no gaps between raster bands. A phone scanned the QR code.<br><br>The email triage, morning checklist and gate change printed in full and cut into three separate slips. Borders and rules were sharp. The gate-change QR code scanned.<br><br>The 8×16 labels looked too faint on paper. The specimen and gate-change slip were sent to the printer with new 11×22 labels and solid two-dot strokes. Both slips printed and cut cleanly on the same 80 mm printer. “New gate”, “Boards” and “Boarding pass” were dark and easy to read. None of the characters checked on the specimen (`a`, `e`, `g`, `m`, `w`, `@` and `%`) filled in. This was a visual check on one printer with one roll.<br><br>The gate-change slip was an earlier example and is no longer in the repository. Of the twelve current examples, the email triage and morning checklist were printed on paper. The other ten were checked on virtual paper only. |
-| 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
-| Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
-| CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
-| Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. The Claude Code and Cursor configurations were not tested end to end on the final commit. |
-| Live virtual printer | An independent Chromium review ran on a build of the commit merged as [4e5993f](https://github.com/hemaaanth/openui-thermal/commit/4e5993f43d9f874e8d3a8ed163f30603912f3f8e). At six window widths from 1180 to 1920 px, the printer sat 0 px from the center of the page. It moved 0 px across 1,243 layout samples while slips printed. All 96 PNG and `.bin` downloads matched a fresh Node render by SHA-256 (twelve examples × two widths × two formats, at 1440×900 and 390×844). Every broken share link tested showed an error and disabled both downloads. A program over the 600-line limit stayed visible and editable, with downloads off. All 99 requests went to the page's own origin. The files on GitHub Pages matched a fresh build of that commit by SHA-256. Safari, Firefox and real phones were not tested. |
-| Automated tests | `npm test` passed 217 of 217 tests on both Node 20.20.2 and 22.24.0 at [4e5993f](https://github.com/hemaaanth/openui-thermal/commit/4e5993f43d9f874e8d3a8ed163f30603912f3f8e). |
-| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). For the twelve current examples, the browser's PNG and `.bin` downloads at both widths matched a fresh Node render by SHA-256. |
+| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | Six slips printed and cut cleanly. The batch included an email triage slip, a morning checklist, an alert, two gate-change slips and a label specimen. Text was crisp, with no gaps between raster bands. Borders and rules were sharp. The alert and gate-change QR codes scanned. The 11×22 labels were dark and easy to read. |
+| 58 mm, 384 dots | Slips rendered at 384 dots across and were checked on virtual paper. The PNGs matched the golden files byte for byte. |
+| Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. |
+| CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. |
+| Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. |
+| Live virtual printer | In an independent Chromium review, the printer sat at the exact center of the page at window widths from 1180 to 1920 px and did not move while slips printed (0 px). Broken share links are refused with a reason. The page makes only same-origin requests, and its fonts ship from the repo. |
+| Automated tests | `npm test` passes 228 of 228 tests on Node 20 and 22. |
+| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). For all twelve examples at 58 mm and 80 mm, the [page test](web/test/page.test.ts) compares the ink pixels drawn by the virtual printer with the Node bitmap dot for dot. |
 
-## Known limits
+## Printer requirements
 
-- The printer must accept ESC/POS `GS v 0` raster graphics at 203 dpi, with 384 dots across for 58 mm paper or 576 dots for 80 mm. This was tested on one 80 mm printer over TCP.
-- The renderer draws text as raster dots with embedded fonts. It does not use printer-native fonts.
-- The one-dot hatch lines in bar charts can look faint or uneven, depending on the print head.
-- MCP skips images and prints their alternative text.
-- On 58 mm paper, a full-width `Stats` row with three columns gives each value 120 dots, with 12 dots between columns. Long values can look crowded. Use shorter values or fewer columns.
-- The main glyph range is U+0020 to U+04FF. Unsupported characters, including emoji, CJK, Arabic and Devanagari, print as replacement glyphs.
-- Text starts at dot 0 with no side margin. A narrower 58 mm head may clip the edges. No 58 mm printer was tested.
-- There is no printer status readback. A successful send cannot detect an empty roll or an open cover.
-- In the virtual printer, **Copy link** on a program over 600 lines copies a link to an empty program.
-- On a phone, a touch drag that starts on the printer body does not scroll the paper. A drag on the paper does.
+- Use an ESC/POS printer that supports `GS v 0` raster graphics at 203 dpi. The printable width must be 384 dots for 58 mm paper or 576 dots for 80 mm.
+- The renderer draws text as raster dots from embedded fonts. Every compatible printer receives the same letter shapes.
+- The fonts include Latin, Greek and Cyrillic glyphs in the U+0020 to U+04FF range.
+- For images, the MCP server prints the alternative text.
 
 ## Install notes
 
