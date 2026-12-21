@@ -4,19 +4,19 @@
 
 [Try the virtual receipt printer](https://hemaaanth.github.io/openui-thermal/) (no printer, no API key)
 
-## An urgent email, a morning checklist and a gate change
+## An urgent email, a morning checklist and a meeting brief
 
 <p>
   <img width="32%" align="top" src="docs/slips/showcase/01-email-triage-80.png" alt="Email triage with a decision due at 14:30 and a QR code to reply">
   <img width="32%" align="top" src="docs/slips/showcase/02-morning-checklist-80.png" alt="Morning schedule and six tasks with boxes to tick by hand">
-  <img width="32%" align="top" src="docs/slips/showcase/03-gate-change-80.png" alt="Flight XA 482 now boards at C22 at 14:40">
+  <img width="32%" align="top" src="docs/slips/showcase/06-meeting-prep-80.png" alt="15:00 design review. Decide whether to offer Parquet alongside CSV. Bring the printed Q1 plan and a laptop with the prototype.">
 </p>
 
 The renderer draws one 1-bit bitmap per slip. Each PNG shows the exact dots the receipt printer gets.
 
 ## Try it without a printer
 
-[Open the virtual printer](https://hemaaanth.github.io/openui-thermal/). Pick a slip in the gallery, change a line in the live editor and switch between 58 mm and 80 mm. It runs in your browser without an API key.
+[Open the virtual printer](https://hemaaanth.github.io/openui-thermal/). Pick a slip from the list on the left. On a phone, tap **Slips** to open the list. Edit the OpenUI Lang code in **Program**. Choose **58 mm** or **80 mm** and press **Print**. It runs in your browser without an API key.
 
 Or make a checklist from a shell with Node.js 20.19 or later.
 
@@ -150,7 +150,7 @@ link = QR("https://example.org/checkout", "Open checkout runbook")</pre>
 | Numbers | `Stat`, `Stats`, `Chart`, `Sparkline`, `Progress` |
 | Codes and images | `QR`, `Image` |
 
-[Browse eight example programs](examples/showcase/), including tables with `Col` and charts with `Series`.
+[Browse twelve example programs](examples/showcase/). The pull request review uses `Col` for its file table. The incident slip shows latency with a `Sparkline`. The standup slip uses a `Progress` bar for sprint points.
 
 Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80 mm specimen](docs/slips/label-specimen-80.png).
 
@@ -158,7 +158,7 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 
 | Check | Result |
 | --- | --- |
-| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | The alert slip printed and cut cleanly. Text was crisp, with no gaps between raster bands. A phone scanned the QR code.<br><br>The email triage, morning checklist and gate change printed in full and cut into three separate slips. Borders and rules were sharp. The gate-change QR code scanned.<br><br>The 8×16 labels looked too faint on paper. The specimen and gate-change slip were sent to the printer with new 11×22 labels and solid two-dot strokes. Both slips printed and cut cleanly on the same 80 mm printer. “New gate”, “Boards” and “Boarding pass” were dark and easy to read. None of the characters checked on the specimen (`a`, `e`, `g`, `m`, `w`, `@` and `%`) filled in. This was a visual check on one printer with one roll. |
+| 80 mm ESC/POS receipt printer over TCP through a Raspberry Pi socket bridge | The alert slip printed and cut cleanly. Text was crisp, with no gaps between raster bands. A phone scanned the QR code.<br><br>The email triage, morning checklist and gate change printed in full and cut into three separate slips. Borders and rules were sharp. The gate-change QR code scanned.<br><br>The 8×16 labels looked too faint on paper. The specimen and gate-change slip were sent to the printer with new 11×22 labels and solid two-dot strokes. Both slips printed and cut cleanly on the same 80 mm printer. “New gate”, “Boards” and “Boarding pass” were dark and easy to read. None of the characters checked on the specimen (`a`, `e`, `g`, `m`, `w`, `@` and `%`) filled in. This was a visual check on one printer with one roll.<br><br>The gate-change slip was an earlier example and is no longer in the repository. Of the twelve current examples, the email triage and morning checklist were printed on paper. The other ten were checked on virtual paper only. |
 | 58 mm, 384 dots | Virtual paper only. No 58 mm hardware test. |
 | Linux USB | Tests checked device path parsing. Stubbed directory and file operations sent `usb://auto` output to a temporary file. No USB hardware test. |
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. No hardware test. |
