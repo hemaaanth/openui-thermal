@@ -5,8 +5,10 @@
 import { MAX_SOURCE_BYTES, normalizeNewlines, sourceTooLarge } from "./limits";
 
 export type ShareState = { source: string; width: 58 | 80 };
-/** A share link that decoded but holds too much text. Nothing of it is loaded. */
-export type ShareTooLarge = { tooLarge: string; width: 58 | 80 };
+/** A share link that cannot be loaded: too much text, or broken. Nothing of it is loaded. */
+export type ShareRejected = { rejected: string; width: 58 | 80 };
+
+export const BROKEN_LINK = "Share link is broken. Its program could not be read. Pick a slip or paste a program.";
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = "";
@@ -59,7 +61,7 @@ export async function encodeShare(state: ShareState): Promise<string> {
   return `w=${state.width}&s=${toBase64Url(raw)}`;
 }
 
-export async function decodeShare(hash: string): Promise<ShareState | ShareTooLarge | null> {
+export async function decodeShare(hash: string): Promise<ShareState | ShareRejected | null> {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const width = params.get("w") === "58" ? 58 : 80;
   let raw: Uint8Array;
@@ -67,17 +69,18 @@ export async function decodeShare(hash: string): Promise<ShareState | ShareTooLa
     const z = params.get("z");
     const s = params.get("s");
     if (z !== null) {
-      if (z.length > MAX_SOURCE_BYTES * 2) return { tooLarge: "Share link is too long.", width };
+      if (z.length > MAX_SOURCE_BYTES * 2) return { rejected: "Share link is too long.", width };
       raw = await pipe(fromBase64Url(z), new DecompressionStream("deflate-raw"), MAX_SOURCE_BYTES);
     } else if (s !== null) {
-      if (s.length > MAX_SOURCE_BYTES * 2) return { tooLarge: "Share link is too long.", width };
+      if (s.length > MAX_SOURCE_BYTES * 2) return { rejected: "Share link is too long.", width };
       raw = fromBase64Url(s);
     } else return null;
   } catch (e) {
-    if (e instanceof TooLarge) return { tooLarge: "Share link holds more text than a slip allows.", width };
-    return null;
+    if (e instanceof TooLarge) return { rejected: "Share link holds more text than a slip allows.", width };
+    // A z= or s= value that is not valid base64url, or not valid deflate data.
+    return { rejected: BROKEN_LINK, width };
   }
   const source = normalizeNewlines(new TextDecoder().decode(raw));
   const big = sourceTooLarge(source);
-  return big ? { tooLarge: `Share link not loaded. ${big}`, width } : { source, width };
+  return big ? { rejected: `Share link not loaded. ${big}`, width } : { source, width };
 }
