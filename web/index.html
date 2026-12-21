@@ -81,6 +81,46 @@
     <main class="stage-wrap" aria-label="Virtual printer">
       <div class="stage" id="stage">
         <div class="scene" id="machine" data-width="80" data-state="empty">
+          <script>
+            // First paint: the printer is already where main.ts keeps it.
+            // The same math as rig() in src/paper.ts; test/page.test.ts compares the two.
+            var firstRig = function (room, dpr, w) {
+              var DOTS = { 58: 384, 80: 576 };
+              var MARGIN = { 58: 40, 80: 32 };
+              var snap = function (v) {
+                return Math.round(v * dpr) / dpr;
+              };
+              var paper = function (w) {
+                var whole = DOTS[w] + 2 * MARGIN[w];
+                var most = Math.max(1, Math.round(dpr));
+                var css = 0;
+                for (var d = most; !css && d >= 1 && d / dpr >= 0.6; d--) if ((whole * d) / dpr <= room - 24) css = d / dpr;
+                for (var e = most; !css && e >= 1 && e / dpr >= 0.6; e--) if ((DOTS[w] * e) / dpr <= room) css = e / dpr;
+                if (!css) css = Math.min(1, room / DOTS[w]);
+                return whole * css <= room - 24 ? whole * css : Math.min(whole * css, Math.max(DOTS[w] * css, room));
+              };
+              var paper80 = paper(80);
+              var fits = paper80 + 40 <= room - 16;
+              var bleed = fits ? 0 : 24;
+              var bodyW = snap(fits ? paper80 + 2 * Math.min(28, (room - 16 - paper80) / 2) : room + 2 * bleed);
+              return { paperW: snap(paper(w)), bodyW: bodyW, bleed: bleed, rigX: snap((room - bodyW) / 2) };
+            };
+            /* apply */
+            (function (scene) {
+              var room = scene.parentElement.clientWidth;
+              // main.ts takes the width from the hash only when the hash is a link (slip, z or s).
+              var link = /[#&](slip|z|s)=/.test(location.hash);
+              var asked = link && /[#&]w=(58|80)(&|$)/.exec(location.hash);
+              // No width in the link: a phone starts on 58 mm, like main.ts.
+              var w = asked ? Number(asked[1]) : room < 600 ? 58 : 80;
+              var r = firstRig(room, window.devicePixelRatio || 1, w);
+              scene.dataset.width = String(w);
+              scene.style.setProperty("--paper-w", r.paperW + "px");
+              scene.style.setProperty("--body-w", r.bodyW + "px");
+              scene.style.setProperty("--bleed", r.bleed + "px");
+              scene.style.setProperty("--rig-x", r.rigX + "px");
+            })(document.currentScript.parentElement);
+          </script>
           <div class="wall-shadow" aria-hidden="true"></div>
           <!-- The only thing that scrolls: the paper, below the slot line. -->
           <div class="chute" id="chute">
