@@ -80,7 +80,48 @@ export async function decodeShare(hash: string): Promise<ShareState | ShareRejec
     // A z= or s= value that is not valid base64url, or not valid deflate data.
     return { rejected: BROKEN_LINK, width };
   }
-  const source = normalizeNewlines(new TextDecoder().decode(raw));
+  let text: string;
+  try {
+    // fatal: bytes that are not UTF-8 refuse the link instead of turning into U+FFFD and printing.
+    text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+  } catch {
+    return { rejected: BROKEN_LINK, width };
+  }
+  const source = normalizeNewlines(text);
   const big = sourceTooLarge(source);
   return big ? { rejected: `Share link not loaded. ${big}`, width } : { source, width };
+}
+
+/** The issue text for a slip= link whose slip is not in the gallery. An empty slip= names no slip. */
+export function unknownSlipMessage(id: string): string {
+  const name = id.trim();
+  return name
+    ? `Share link names a slip that does not exist: ${name.slice(0, 40)}. Pick a slip.`
+    : "Share link names no slip. Pick a slip.";
+}
+
+/** A gallery slip named by the link. */
+export type SlipLink = { slip: string; width: 58 | 80 };
+
+/**
+ * What the page loads for a URL hash. Null means the hash holds no link (no slip, z or s).
+ * A slip= that is present but not in `slipIds` (empty too) is refused, unless the link
+ * also carries a program. A refused link keeps its own width, or `fallback` when it has none.
+ */
+export async function readLink(
+  hash: string,
+  slipIds: readonly string[],
+  fallback: 58 | 80,
+): Promise<SlipLink | ShareState | ShareRejected | null> {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const w = params.get("w");
+  const width = w === "58" ? 58 : w === "80" ? 80 : fallback;
+  const id = params.get("slip");
+  if (id !== null) {
+    if (slipIds.includes(id)) return { slip: id, width };
+    if (!params.has("z") && !params.has("s")) return { rejected: unknownSlipMessage(id), width };
+  }
+  const shared = await decodeShare(hash);
+  if (shared && "rejected" in shared) return { rejected: shared.rejected, width };
+  return shared;
 }

@@ -19,14 +19,26 @@ export class PrintJob {
   /** An edit is waiting for its debounced render. */
   pending = false;
   private last: { source: string; width: PaperWidth; result: RenderResult } | null = null;
+  /** Counts source changes. An edit's ticket is the count it set. */
+  private changes = 0;
 
   setSource(source: string) {
     this.source = normalizeNewlines(source);
+    this.changes++;
   }
-  /** Editor input: new source, render not yet started. */
-  edit(source: string) {
+  /** Editor input: new source, render not yet started. Returns a ticket for its debounced render. */
+  edit(source: string): number {
     this.setSource(source);
     this.pending = true;
+    return this.changes;
+  }
+  /**
+   * True while the edit with this ticket is still the latest source change. Any later
+   * change (another edit, a gallery slip, a share link, a refused link, Playback) makes
+   * the ticket stale, so a late debounce timer renders nothing and writes no hash.
+   */
+  editWaiting(ticket: number): boolean {
+    return ticket === this.changes;
   }
   setWidth(width: PaperWidth) {
     this.width = width;

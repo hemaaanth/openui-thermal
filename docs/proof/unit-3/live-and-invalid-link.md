@@ -47,3 +47,24 @@ Fixed on the way:
 - The HTML printer label said `TM-80` until JS ran. It now says `OT-80`, the same as JS.
 - The Source link was `href="#"` until JS ran. It now holds the repo URL in the HTML.
 - The agent guide size line now follows the width toggle and names the width. At 58 mm and 80 mm the guides have the same length (4,587 characters) but different text. Copy agent guide copies the guide for the shown width.
+
+### Repair cycle 1 (review 4)
+
+All checks below ran on the inline production build (`web/dist-inline/index.html`) in bb-browser, at 1440x900 and 390x844.
+
+- An empty `slip=` is now refused like any unknown slip. The message is "Share link names no slip. Pick a slip."
+  - Repro from the review: 58 mm, render `root = Card([Heading("Desk test")])` (3,088 B .bin), then set `#w=80&slip=`. Result: editor empty, issue and toast shown, both downloads off, label `OT-80`, nc hint `my-slip-80mm.bin`. With `disabled` removed by hand, clicking both download buttons saved nothing.
+  - A fresh load of `#w=80&slip=` shows the same refusal. It no longer shows slip 01.
+- A keystroke just before a link no longer overrides it. The edit timer is cleared in `rejectLink()`, `loadSlip()` and the share-link path. The timer also checks `job.editWaiting(ticket)`, so a stale timer does nothing. Checked: type, then set `#w=80&z=!!!` 50 ms later; after 1.5 s the hash and message are unchanged. The same with a valid `slip=` link: the slip stays.
+- `s=` and `z=` bytes that are not UTF-8 are refused as broken. They no longer print U+FFFD. Checked `#s=cm9vdCA9IENhcmQoW1RleHQoIv8iKV0p` and a `z=` of the same bytes.
+- The toast wraps long words. A 40-`W` slip name fits the phone toast: 358 px wide, scroll width 358 px.
+- The refusal toast hides when a slip loads or a clean render lands.
+- After a refusal, the printer label and the nc file name follow the selected width.
+
+| Shot | State |
+| --- | --- |
+| [empty-slip-link-d1440.png](empty-slip-link-d1440.png) | review repro: Desk test at 58 mm, then `#w=80&slip=` |
+| [empty-slip-link-m390.png](empty-slip-link-m390.png) | fresh load of `#w=80&slip=` on a phone |
+| [long-slip-name-toast-m390.png](long-slip-name-toast-m390.png) | `#slip=` + 40 `W` on a phone: the toast wraps |
+
+Still true: a dimmed previous print keeps its own Paper and Width numbers (for example 384 dots under an 80 mm label). It is the print on the paper; downloads are off.

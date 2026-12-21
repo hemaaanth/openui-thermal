@@ -386,6 +386,8 @@ code, pre, textarea { font-family: var(--mono); }
 .toast {
   position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translate(-50%, 20px);
   width: max-content; max-width: calc(100vw - 32px); text-align: center;
+  /* A long unbroken slip name from a link wraps instead of running off a phone. */
+  overflow-wrap: anywhere;
   background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: 18px;
   font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
   transition: opacity 0.18s, transform 0.18s;

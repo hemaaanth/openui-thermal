@@ -27,6 +27,26 @@ describe("PrintJob page transitions (downloads)", () => {
     expect(job.reason()).toBe("none");
   });
 
+  it("an edit timer that fires after a refused link, slip or second edit does nothing (repair 1 item 2)", async () => {
+    // main.ts runs the debounced render only when job.editWaiting(ticket) is true.
+    const job = new PrintJob();
+    const t1 = job.edit("root = Card([Heading(\"Desk\")])");
+    expect(job.editWaiting(t1)).toBe(true);
+    job.reject(""); // rejectLink()
+    expect(job.editWaiting(t1)).toBe(false);
+
+    const t2 = job.edit(desk);
+    job.setSource(gate); // loadSlip() or a share link
+    expect(job.editWaiting(t2)).toBe(false);
+
+    const t3 = job.edit(desk);
+    const t4 = job.edit(desk + " ");
+    expect(job.editWaiting(t3)).toBe(false);
+    expect(job.editWaiting(t4)).toBe(true);
+    job.startPlay(desk); // Playback
+    expect(job.editWaiting(t4)).toBe(false);
+  });
+
   it("an older render never matches a newer source", async () => {
     const job = new PrintJob();
     await printed(job, desk);

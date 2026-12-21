@@ -2,9 +2,9 @@ import { renderSlip, type RenderResult, type PaperWidth } from "../../src/index"
 import { HEADLINE, PITCH, REPO_URL } from "./config";
 import { Paper, paperCss, pickScale } from "./paper";
 import { SLIPS, type Slip } from "./slips";
-import { decodeShare, encodeShare } from "./share";
+import { encodeShare, readLink } from "./share";
 import { guideFor, guideSizeText } from "./guide";
-import { escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
+import { binName, escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
 import { MAX_SOURCE_CHARS, normalizeNewlines, sourceTooLarge } from "./limits";
 import { PrintJob } from "./job";
 import { AGENT_SNIPPETS } from "./agent";
@@ -129,11 +129,18 @@ async function render(raw: string, mode: "print" | "instant" | "follow", partial
   state.shown = result;
   paper.show(result.bitmap, width, mode);
   if (widthChanged || mode === "print") fitPan();
-  machine.dataset.width = String(width);
-  $("#printer-name").textContent = `OT-${width} · 203 dpi`;
+  showPrinterWidth(width);
   showIssues(issues, partial);
   updateProof();
+  // A clean print answers a refused link: its toast is no longer news.
+  if (!partial && result.ok && issues.length === 0) hideRefusalToast();
   return result;
+}
+
+/** The printer label under the paper. */
+function showPrinterWidth(width: PaperWidth) {
+  machine.dataset.width = String(width);
+  $("#printer-name").textContent = `OT-${width} · 203 dpi`;
 }
 
 /** Shows why a source or link was not loaded. Nothing is rendered or offered for it. */
@@ -153,6 +160,8 @@ function updateProof() {
   ($("#dl-bin") as HTMLButtonElement).disabled = !ok;
   ($("#dl-png") as HTMLButtonElement).disabled = !ok;
   $("#proof-bytes").textContent = ok ? `${ok.escpos.length.toLocaleString("en-US")} B` : (job.reason() ?? "none");
+  // The nc hint names the file Download .bin would save now: this slip at the current width.
+  $("#bin-name").textContent = binName(state.name, job.width);
   const r = state.shown;
   const sc = paper.currentScale;
   if (!r) return;
@@ -164,7 +173,6 @@ function updateProof() {
   $("#proof-scale").title = sc.exact
     ? "Each printer dot is drawn as an exact square of device pixels."
     : "Scaled to fit this screen with nearest-neighbour sampling.";
-  $("#bin-name").textContent = escposDownload(job.current ?? r, state.name).filename;
 }
 
 // ── Issues and gutter ────────────────────────────────────
@@ -286,10 +294,12 @@ editor.addEventListener("input", () => {
     return;
   }
   // Downloads go off at once and come back only with the new render.
-  job.edit(editor.value);
+  const ticket = job.edit(editor.value);
   updateProof();
   drawGutter();
   editTimer = window.setTimeout(() => {
+    // A slip, share link or refused link that came in after this keystroke wins.
+    if (!job.editWaiting(ticket)) return;
     void render(editor.value, "instant");
     void writeHash();
   }, 220);
@@ -341,6 +351,8 @@ function markGallery() {
 
 function loadSlip(slip: Slip, mode: "print" | "instant") {
   stopPlayback();
+  clearTimeout(editTimer);
+  hideRefusalToast();
   state.slip = slip;
   state.name = slip.id.replace(/^\d+-/, "");
   editor.value = slip.source;
@@ -470,11 +482,20 @@ $("#dl-bin").addEventListener("click", () => {
 // ── Copy helpers ─────────────────────────────────────────
 const toastEl = $("#toast");
 let toastTimer = 0;
-function toast(text: string, ms = 1600) {
+/** True while the toast shows why a link was refused. */
+let refusalToast = false;
+function toast(text: string, ms = 1600, refusal = false) {
   toastEl.textContent = text;
   toastEl.classList.add("show");
+  refusalToast = refusal;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), ms);
+}
+function hideRefusalToast() {
+  if (!refusalToast) return;
+  refusalToast = false;
+  clearTimeout(toastTimer);
+  toastEl.classList.remove("show");
 }
 async function copy(text: string, done: string) {
   try {
@@ -515,58 +536,48 @@ $("#share").addEventListener("click", async () => {
 });
 
 async function readHash(): Promise<boolean> {
-  const params = new URLSearchParams(location.hash.slice(1));
-  // No width in the link: keep the default for this screen.
-  const w = params.get("w");
-  const width: PaperWidth = w === "58" ? 58 : w === "80" ? 80 : job.width;
-  const id = params.get("slip");
-  if (id) {
-    const slip = SLIPS.find((s) => s.id === id);
-    if (slip) {
-      setWidth(width, false);
-      loadSlip(slip, "print");
-      return true;
-    }
-    if (!params.has("z") && !params.has("s")) {
-      rejectLink(`Share link names a slip that does not exist: ${id.slice(0, 40)}. Pick a slip.`, width);
-      return true;
-    }
-  }
-  const shared = await decodeShare(location.hash);
-  if (shared && "rejected" in shared) {
-    rejectLink(shared.rejected, width);
+  // No width in the link: a refused link keeps the default for this screen.
+  const link = await readLink(location.hash, SLIPS.map((s) => s.id), job.width);
+  if (!link) return false;
+  if ("rejected" in link) {
+    rejectLink(link.rejected, link.width);
     return true;
   }
-  if (shared) {
-    stopPlayback();
-    setWidth(shared.width, false);
-    state.slip = null;
-    state.name = "shared-slip";
-    editor.value = shared.source;
-    job.setSource(shared.source);
-    markGallery();
-    drawGutter();
-    void render(shared.source, "print");
+  if ("slip" in link) {
+    setWidth(link.width, false);
+    loadSlip(SLIPS.find((s) => s.id === link.slip)!, "print");
     return true;
   }
-  return false;
+  stopPlayback();
+  clearTimeout(editTimer);
+  hideRefusalToast();
+  setWidth(link.width, false);
+  state.slip = null;
+  state.name = "shared-slip";
+  editor.value = link.source;
+  job.setSource(link.source);
+  markGallery();
+  drawGutter();
+  void render(link.source, "print");
+  return true;
 }
 /** A link that loads nothing: empty editor, the link's width, the reason in the issue list, no downloads. */
 function rejectLink(message: string, width: PaperWidth) {
   stopPlayback();
+  // A keystroke just before the link must not render or rewrite the URL after it.
+  clearTimeout(editTimer);
   setWidth(width, false);
   state.slip = null;
+  state.name = "my-slip";
   editor.value = "";
   markGallery();
   drawGutter();
-  if (!state.shown) {
-    // Nothing printed yet (the link was the first thing loaded): label the empty printer with the link's width.
-    machine.dataset.width = String(width);
-    $("#printer-name").textContent = `OT-${width} · 203 dpi`;
-  }
+  // The label and the .bin name follow the width now selected, even while the
+  // paper still shows the previous print (dimmed).
+  showPrinterWidth(width);
   refuse(message);
   // The issue list can sit below the fold on a phone; say it where the visitor is looking too.
-  toast(message, 6000);
+  toast(message, 6000, true);
 }
 window.addEventListener("hashchange", () => void readHash());
 
