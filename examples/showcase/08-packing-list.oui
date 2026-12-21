@@ -1,6 +1,0 @@
-root = Card([title, sub, Divider("Carry-on"), bag, Divider("Checked"), big, Divider(), weather])
-title = Heading("Lisbon, 4 nights")
-sub = Text("Leave Thu 06:10. Taxi booked.")
-bag = Checklist("carry", [{label: "Passport", checked: false}, {label: "Charger and plug adapter", checked: false}, {label: "Headphones", checked: false}, {label: "Meds for 5 days", checked: false}])
-big = Checklist("checked", [{label: "Rain jacket", checked: false}, {label: "Walking shoes", checked: false}, {label: "4 shirts, 2 trousers", checked: false}, {label: "Swimsuit", checked: false}])
-weather = Callout("info", "Rain on Friday", "High 17 C. Pack the jacket where you can reach it.")

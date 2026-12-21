@@ -1,0 +1,8 @@
+root = Card([top, title, sub, Divider("tear", "dashed"), post, Divider("tear", "dashed"), pharmacy, Divider("tear", "dashed"), grocer, Divider(), foot])
+top = Row([Badge("3 STOPS"), Text("Tue 22 Dec")])
+title = Heading("Errands")
+sub = Text("Leave 17:15. Stops are in closing order.")
+post = Checklist("post", [{label: "Send the lamp return, label is in the box", checked: false}, {label: "Buy 10 stamps", checked: false}], "1  Post office, closes 18:00")
+pharmacy = Checklist("pharmacy", [{label: "Prescription, bring ID", checked: false}, {label: "Plasters", checked: false}], "2  Pharmacy, closes 18:30")
+grocer = Checklist("grocer", [{label: "Milk, 2 L", checked: false}, {label: "Eggs, 12", checked: false}, {label: "Plain flour, 1 kg", checked: false}, {label: "Butter, 250 g", checked: false}, {label: "Baking powder", checked: false}, {label: "Coffee beans", checked: false}], "3  Grocer, closes 21:00")
+foot = Text("Tear off each stop when done.")

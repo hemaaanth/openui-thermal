@@ -5,8 +5,12 @@
 
 export type AgentSnippet = {
   id: string;
-  /** Short label above the snippet. */
+  /** Short name of the step or the agent. */
   label: string;
+  /** Where the text goes. */
+  hint: string;
+  /** True for a terminal command. The page shows a prompt mark that is not copied. */
+  shell?: boolean;
   /** Exact text of a fenced block in docs/agents.md. */
   text: string;
 };
@@ -14,7 +18,9 @@ export type AgentSnippet = {
 /** Step 1: one install line. docs/agents.md, section "Run from Git". */
 export const INSTALL: AgentSnippet = {
   id: "install",
-  label: "1 · Install (Node 20.19+)",
+  label: "Install",
+  hint: "Needs Node 20.19 or later.",
+  shell: true,
   text: "DO_NOT_TRACK=1 npm install -g github:hemaaanth/openui-thermal",
 };
 
@@ -22,12 +28,15 @@ export const INSTALL: AgentSnippet = {
 export const SETUP: AgentSnippet[] = [
   {
     id: "claude",
-    label: "2 · Claude Code",
+    label: "Claude Code",
+    hint: "Run once in a terminal.",
+    shell: true,
     text: "claude mcp add thermal -- openui-thermal mcp",
   },
   {
     id: "cursor",
-    label: "2 · Cursor, .cursor/mcp.json",
+    label: "Cursor",
+    hint: "Add to .cursor/mcp.json",
     text: `{
   "mcpServers": {
     "thermal": {
@@ -39,7 +48,8 @@ export const SETUP: AgentSnippet[] = [
   },
   {
     id: "codex",
-    label: "2 · Codex, ~/.codex/config.toml",
+    label: "Codex",
+    hint: "Add to ~/.codex/config.toml",
     text: `[mcp_servers.thermal]
 command = "openui-thermal"
 args = ["mcp"]`,
