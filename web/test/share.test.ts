@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { decodeShare, encodeShare } from "../src/share";
+import { BROKEN_LINK, decodeShare, encodeShare } from "../src/share";
 import { MAX_SOURCE_CHARS, MAX_SOURCE_LINES, lineCount, sourceTooLarge } from "../src/limits";
 
 describe("share links", () => {
@@ -22,12 +22,12 @@ describe("share links", () => {
     expect(bomb.length).toBeLessThan(400);
     const out = await decodeShare("#" + bomb);
     expect(out).not.toBeNull();
-    expect(out && "tooLarge" in out).toBe(true);
+    expect(out && "rejected" in out).toBe(true);
     // Far past the byte cap: decompression stops early instead of inflating it all.
     const huge = await encodeShare({ source: "a".repeat(5_000_000), width: 58 });
     const t = performance.now();
     const big = await decodeShare("#" + huge);
-    expect(big && "tooLarge" in big).toBe(true);
+    expect(big && "rejected" in big).toBe(true);
     expect(performance.now() - t).toBeLessThan(2000);
   });
 
@@ -41,13 +41,24 @@ describe("share links", () => {
 
   it("a CR-only link over 600 lines is rejected; a short CR link loads as LF (review item 3)", async () => {
     const big = await decodeShare(`#${await encodeShare({ source: "x" + "\r".repeat(600), width: 80 })}`);
-    expect(big && "tooLarge" in big).toBe(true);
+    expect(big && "rejected" in big).toBe(true);
     const ok = await decodeShare(`#${await encodeShare({ source: "a\rb\r\nc", width: 58 })}`);
     expect(ok).toEqual({ source: "a\nb\nc", width: 58 });
   });
 
-  it("rejects garbage", async () => {
-    expect(await decodeShare("#w=80&z=!!!")).toBeNull();
+  it("a malformed z= or s= link is rejected with a message, not ignored", async () => {
+    expect(await decodeShare("#w=80&z=!!!")).toEqual({ rejected: BROKEN_LINK, width: 80 });
+    expect(await decodeShare("#w=58&s=!!!")).toEqual({ rejected: BROKEN_LINK, width: 58 });
+    // Valid base64url, but not deflate data.
+    expect(await decodeShare("#w=58&z=AAAA")).toEqual({ rejected: BROKEN_LINK, width: 58 });
+    // A good link cut short in transit.
+    const good = await encodeShare({ source: readFileSync("examples/showcase/01-email-triage.oui", "utf8"), width: 80 });
+    expect(await decodeShare("#" + good.slice(0, good.length >> 1))).toEqual({ rejected: BROKEN_LINK, width: 80 });
+  });
+
+  it("a hash with no z= or s= is not a share link", async () => {
     expect(await decodeShare("#nothing")).toBeNull();
+    expect(await decodeShare("#w=80")).toBeNull();
+    expect(await decodeShare("")).toBeNull();
   });
 });

@@ -1,8 +1,9 @@
-import { renderSlip, getSystemPrompt, type RenderResult, type PaperWidth } from "../../src/index";
+import { renderSlip, type RenderResult, type PaperWidth } from "../../src/index";
 import { HEADLINE, PITCH, REPO_URL } from "./config";
 import { Paper, paperCss, pickScale } from "./paper";
 import { SLIPS, type Slip } from "./slips";
 import { decodeShare, encodeShare } from "./share";
+import { guideFor, guideSizeText } from "./guide";
 import { escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
 import { MAX_SOURCE_CHARS, normalizeNewlines, sourceTooLarge } from "./limits";
 import { PrintJob } from "./job";
@@ -106,7 +107,7 @@ async function render(raw: string, mode: "print" | "instant" | "follow", partial
   const source = normalizeNewlines(raw);
   const big = sourceTooLarge(source);
   if (big) {
-    tooLarge(big);
+    refuse(big);
     return null;
   }
   const result = await renderSlip(source, { width, partial });
@@ -135,8 +136,8 @@ async function render(raw: string, mode: "print" | "instant" | "follow", partial
   return result;
 }
 
-/** Source over the size limits: say so, draw nothing, offer nothing. */
-function tooLarge(message: string) {
+/** Shows why a source or link was not loaded. Nothing is rendered or offered for it. */
+function refuse(message: string) {
   renderSeq++;
   // Drop the last render: its bytes belong to a source that is no longer here.
   job.reject(sourceTooLarge(editor.value) ? "" : editor.value);
@@ -281,7 +282,7 @@ editor.addEventListener("input", () => {
   const big = sourceTooLarge(editor.value);
   if (big) {
     drawGutter();
-    tooLarge(big);
+    refuse(big);
     return;
   }
   // Downloads go off at once and come back only with the new render.
@@ -359,6 +360,7 @@ function setWidth(width: PaperWidth, print: boolean) {
   job.setWidth(width);
   updateProof();
   fitPan();
+  showGuideSize();
   document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
     b.setAttribute("aria-checked", String(Number(b.dataset.width) === width));
   });
@@ -468,11 +470,11 @@ $("#dl-bin").addEventListener("click", () => {
 // ── Copy helpers ─────────────────────────────────────────
 const toastEl = $("#toast");
 let toastTimer = 0;
-function toast(text: string) {
+function toast(text: string, ms = 1600) {
   toastEl.textContent = text;
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), 1600);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), ms);
 }
 async function copy(text: string, done: string) {
   try {
@@ -492,9 +494,12 @@ document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => {
     copy(AGENT_SNIPPETS.find((s) => s.id === b.dataset.copy)?.text ?? "", "Copied"),
   );
 });
-const guide = getSystemPrompt({ width: 80 });
-$("#guide-size").textContent = `The guide is the OpenUI system prompt for this component library, ${guide.length.toLocaleString("en-US")} characters.`;
-$("#copy-guide").addEventListener("click", () => copy(getSystemPrompt({ width: job.width }), "Agent guide copied"));
+/** The size shown is the size of the guide Copy puts on the clipboard: the one for the current width. */
+function showGuideSize() {
+  $("#guide-size").textContent = guideSizeText(job.width);
+}
+showGuideSize();
+$("#copy-guide").addEventListener("click", () => copy(guideFor(job.width), "Agent guide copied"));
 
 // ── Share link ───────────────────────────────────────────
 async function writeHash() {
@@ -522,16 +527,14 @@ async function readHash(): Promise<boolean> {
       loadSlip(slip, "print");
       return true;
     }
+    if (!params.has("z") && !params.has("s")) {
+      rejectLink(`Share link names a slip that does not exist: ${id.slice(0, 40)}. Pick a slip.`, width);
+      return true;
+    }
   }
   const shared = await decodeShare(location.hash);
-  if (shared && "tooLarge" in shared) {
-    stopPlayback();
-    setWidth(shared.width, false);
-    state.slip = null;
-    editor.value = "";
-    markGallery();
-    drawGutter();
-    tooLarge(shared.tooLarge);
+  if (shared && "rejected" in shared) {
+    rejectLink(shared.rejected, width);
     return true;
   }
   if (shared) {
@@ -547,6 +550,23 @@ async function readHash(): Promise<boolean> {
     return true;
   }
   return false;
+}
+/** A link that loads nothing: empty editor, the link's width, the reason in the issue list, no downloads. */
+function rejectLink(message: string, width: PaperWidth) {
+  stopPlayback();
+  setWidth(width, false);
+  state.slip = null;
+  editor.value = "";
+  markGallery();
+  drawGutter();
+  if (!state.shown) {
+    // Nothing printed yet (the link was the first thing loaded): label the empty printer with the link's width.
+    machine.dataset.width = String(width);
+    $("#printer-name").textContent = `OT-${width} · 203 dpi`;
+  }
+  refuse(message);
+  // The issue list can sit below the fold on a phone; say it where the visitor is looking too.
+  toast(message, 6000);
 }
 window.addEventListener("hashchange", () => void readHash());
 
