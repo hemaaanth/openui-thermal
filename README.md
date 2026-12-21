@@ -175,7 +175,7 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. |
 | Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. |
 | Live virtual printer | In an independent Chromium review, the printer sat at the exact center of the page at window widths from 1180 to 1920 px and did not move while slips printed (0 px). Broken share links are refused with a reason. The page makes only same-origin requests, and its fonts ship from the repo. |
-| Automated tests | `npm test` passes 228 of 228 tests on Node 20 and 22. |
+| Automated tests | `npm test` passes 232 of 232 tests on Node 20 and 22. |
 | Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). For all twelve examples at 58 mm and 80 mm, the [page test](web/test/page.test.ts) compares the ink pixels drawn by the virtual printer with the Node bitmap dot for dot. |
 
 ## Printer requirements
