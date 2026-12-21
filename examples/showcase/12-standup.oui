@@ -1,0 +1,8 @@
+root = Card([top, title, Divider("Shipped yesterday"), shipped, Divider("Today"), today, Divider("Blocked"), blocked, Divider("Sprint, day 6 of 10"), points, prs])
+top = Row([Badge("STANDUP"), Text("Tue 22 Dec")])
+title = Heading("Daily ship log")
+shipped = List(["Found the refund retry bug", "Wrote the failing test for it", "Closed 4 support tickets"])
+today = List(["Ship the billing fix by 11:00", "Review Sam's CSV stream PR", "Decide export format, 15:00"])
+blocked = Callout("warning", "Staging keys", "Lee has them. Asked Mon 17:10, no reply yet.")
+points = Progress("Points done, 21 of 34", 21, 34)
+prs = Table([Col("Day", ["Thu", "Fri", "Mon"]), Col("Merged", [2, 1, 3], "number"), Col("Open", [4, 5, 3], "number")])

@@ -1,404 +1,1252 @@
-/* Virtual Receipt Printer. A physical object on a desk. The paper is the hero. */
+/*
+  openui-thermal. One screen, no page scroll.
+
+  Desktop: slips on the left, the printer in the middle, the program and the
+  agent setup on the right. Nothing sits under the printer but paper.
+  Phone and tablet: the printer fills the screen. The same panels open as
+  sheets from the dock.
+
+  The rule that keeps the page still: the paper is absolutely positioned and
+  moves only by transform. No print can move any other box.
+*/
 
 :root {
-  --desk: #e7e4de;
-  --desk-deep: #dcd8d0;
-  --card: #f3f1ec;
-  --ink: #1c1a19;
-  --ink-soft: #4a4642;
-  --muted: #7a756e;
-  --rule: #cfcac1;
-  --paper: #fbfaf6;
-  --body: #2a2826;
-  --body-hi: #3a3734;
-  --signal: #e2552d;
-  --ok: #3f8f5a;
-  --warn: #b7791f;
-  --bad: #c2412d;
-  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --ink: #1b1b1d;
+  --muted: #6c6c72;
+  --faint: #9c9ca3;
+  --line: rgba(20, 20, 25, 0.09);
+  --line-strong: rgba(20, 20, 25, 0.16);
+  --rail: #fbfbfa;
+  --fill: #f1f1ef;
+  --good: #1f8a4c;
+  --bad: #c4321f;
+  --warn: #a86a00;
+  --focus: #2f6fed;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --radius: 10px;
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dock-h: calc(60px + env(safe-area-inset-bottom, 0px));
+  --foot-h: 52px;
 }
 
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
 body {
+  height: 100%;
   margin: 0;
-  background: var(--desk);
-  color: var(--ink);
-  font: 15px/1.45 var(--sans);
-  -webkit-font-smoothing: antialiased;
 }
-button { font: inherit; color: inherit; }
-code, pre, textarea { font-family: var(--mono); }
-[hidden] { display: none !important; }
 
-/* ── Masthead and intro ─────────────────────────────── */
-.masthead {
+body {
+  display: grid;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--rail);
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Panels that scroll get a thin, quiet bar where the system draws one. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(30, 30, 40, 0.2) transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ── Small controls ─────────────────────────────────────── */
+
+.seg {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+.seg button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    color 120ms,
+    transform 200ms var(--spring);
+}
+.seg button:hover {
+  color: var(--ink);
+}
+.seg button:active {
+  transform: scale(0.95);
+}
+.seg button[aria-checked="true"],
+.seg button[aria-selected="true"] {
+  background: #fff;
+  color: var(--ink);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    color 120ms,
+    transform 200ms var(--spring);
+}
+.btn:hover {
+  background: var(--fill);
+}
+.btn:active {
+  transform: scale(0.96);
+}
+.btn.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  padding: 0 8px;
+}
+.btn.quiet:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+.btn.done,
+.copy.done {
+  color: var(--good);
+}
+
+.fine {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ── Panels ─────────────────────────────────────────────── */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--rail);
+}
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.wordmark {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.pitch {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.field {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  max-width: 1440px;
-  margin: 0 auto;
+  margin-top: 20px;
 }
-.brand { display: flex; align-items: center; gap: 10px; font: 600 14px/1 var(--mono); letter-spacing: -0.01em; }
-.brand-mark {
-  width: 14px; height: 18px;
-  background: var(--paper);
-  border: 2px solid var(--ink);
-  border-bottom: none;
-  position: relative;
-}
-.brand-mark::after {
-  content: ""; position: absolute; left: -2px; right: -2px; bottom: -4px; height: 4px;
-  background:
-    linear-gradient(135deg, var(--ink) 25%, transparent 25%) 0 0 / 4px 4px,
-    linear-gradient(225deg, var(--ink) 25%, transparent 25%) 0 0 / 4px 4px;
-}
-.repo-link { color: var(--ink-soft); font-size: 14px; text-decoration: none; border-bottom: 1px solid var(--rule); }
-.repo-link:hover { color: var(--ink); border-color: var(--ink); }
-
-.intro { max-width: 1440px; margin: 0 auto; padding: 8px 20px 18px; }
-.intro h1 {
-  margin: 0;
-  font-size: clamp(26px, 4.2vw, 44px);
-  line-height: 1.05;
-  letter-spacing: -0.025em;
-  font-weight: 650;
-  max-width: 18ch;
-}
-.intro p { margin: 10px 0 0; max-width: 56ch; color: var(--ink-soft); font-size: 16px; }
-
-.label {
-  margin: 0;
-  font: 600 12px/1 var(--mono);
-  letter-spacing: 0.02em;
+.field-label,
+.group-label {
   color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
-/* ── Layout ─────────────────────────────────────────── */
-.desk {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 0 20px 40px;
-  display: grid;
-  gap: 24px;
-  grid-template-columns: 220px minmax(0, 1fr) minmax(360px, 440px);
-  grid-template-areas: "gallery stage bench";
-  align-items: start;
+.gallery {
+  margin-top: 20px;
 }
-.gallery { grid-area: gallery; position: sticky; top: 16px; }
-.stage { grid-area: stage; min-width: 0; overflow-x: clip; }
-.bench { grid-area: bench; position: sticky; top: 16px; min-width: 0; }
-
-@media (max-width: 1180px) {
-  .desk {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
-    grid-template-areas: "gallery gallery" "stage bench";
-  }
-  .gallery { position: static; }
+.group + .group {
+  margin-top: 16px;
 }
-@media (max-width: 820px) {
-  /* Phones use overlay scrollbars; keep narrow desktop windows the same width. */
-  html { scrollbar-width: none; }
-  html::-webkit-scrollbar { display: none; }
-  .desk {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "gallery" "stage" "bench";
-    padding: 0 0 32px;
-    gap: 18px;
-  }
-  .bench { position: static; padding: 0 16px; }
-  .intro, .masthead { padding-left: 16px; padding-right: 16px; }
+.group-label {
+  padding: 0 10px 4px;
 }
-
-/* ── Gallery ────────────────────────────────────────── */
-.gallery ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 2px; }
-.gallery li { margin: 0; }
+.group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .slip-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 10px;
-  align-items: baseline;
-  text-align: left;
-  padding: 9px 10px;
+  height: 32px;
+  padding: 0 10px;
   border: 0;
   border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
+  background: none;
+  color: #3c3c40;
+  font-size: 13.5px;
+  text-align: left;
+  transition:
+    background-color 120ms,
+    transform 200ms var(--spring);
 }
-.slip-btn:hover { background: var(--desk-deep); }
-.slip-btn .num { font: 500 12px/1 var(--mono); color: var(--muted); }
-.slip-btn .t { font-weight: 600; font-size: 15px; }
-.slip-btn .n { grid-column: 2; color: var(--muted); font-size: 13px; }
-.slip-btn[aria-current="true"] { background: var(--ink); color: var(--paper); }
-.slip-btn[aria-current="true"] .num, .slip-btn[aria-current="true"] .n { color: #bdb7ae; }
-.gallery .sep { height: 1px; background: var(--rule); margin: 8px 10px; }
-
-@media (max-width: 1180px) {
-  .gallery ul {
-    display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity;
-    padding: 2px 20px 6px; margin: 10px -20px 0; scrollbar-width: none;
-  }
-  .gallery ul::-webkit-scrollbar { display: none; }
-  .gallery li { flex: 0 0 auto; scroll-snap-align: start; }
-  .gallery .sep { display: none; }
-  .slip-btn {
-    border: 1px solid var(--rule); background: var(--card);
-    padding: 9px 12px; min-height: 44px; grid-template-columns: auto auto;
-  }
-  .slip-btn .n { display: none; }
-}
-@media (max-width: 820px) {
-  .gallery .label { padding: 0 16px; }
-  .gallery ul { padding: 2px 16px 6px; margin: 10px 0 0; }
-}
-
-/* ── Stage bar ──────────────────────────────────────── */
-.stage-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  max-width: 680px; margin: 0 auto 18px;
-}
-@media (max-width: 820px) { .stage-bar { padding: 0 16px; } }
-.seg { display: inline-flex; background: var(--desk-deep); border-radius: 999px; padding: 3px; }
-.seg button {
-  border: 0; background: transparent; padding: 8px 14px; min-height: 38px; border-radius: 999px;
-  font: 600 13px/1 var(--mono); color: var(--ink-soft); cursor: pointer;
-}
-.seg button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
-.stage-actions { display: flex; gap: 8px; }
-
-.btn {
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: 999px;
-  padding: 8px 14px;
-  min-height: 38px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+.slip-btn .t {
   white-space: nowrap;
 }
-.btn:hover { background: #000; }
-.btn.ghost { background: transparent; color: var(--ink); border-color: var(--rule); }
-.btn.ghost:hover { border-color: var(--ink); background: transparent; }
-.btn.small { min-height: 30px; padding: 5px 11px; font-size: 13px; }
-.btn.wide { width: 100%; }
-.btn:focus-visible, .seg button:focus-visible, .slip-btn:focus-visible, .paper:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--signal); outline-offset: 2px;
+.slip-btn .n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12.5px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slip-btn:hover {
+  background: var(--fill);
+}
+.slip-btn:active {
+  transform: scale(0.98);
+}
+.slip-btn[aria-current="true"] {
+  background: rgba(20, 20, 25, 0.07);
+  color: var(--ink);
+  font-weight: 550;
 }
 
-/* ── Printer and paper ──────────────────────────────── */
-.machine {
+.panel-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 26px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* ── Stage ──────────────────────────────────────────────── */
+
+.stage-wrap {
   position: relative;
-  display: flex; flex-direction: column; align-items: center;
-  /* --paper-w is set from script: true paper width incl. blank margins */
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .07 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(120% 70% at 50% 0%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #d5d6d8, #c3c5c8);
 }
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* A long slip runs off the bottom of the stage. It fades there, it is not cut. */
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+}
+.stage::-webkit-scrollbar {
+  display: none;
+}
+.scene {
+  --top: 56px;
+  --printer-h: 132px;
+  --bottom: 72px;
+  --tooth: 6px;
+  position: relative;
+  min-height: 100%;
+  /* Set once, before a print starts. The strip then moves inside it. */
+  height: calc(var(--top) + var(--printer-h) + var(--hang, 0px) + var(--bottom));
+  overflow: hidden;
+}
+.rig {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--rig-x, 0px);
+  width: var(--body-w, 100%);
+}
+
+/* The printer. Front view: lid above the seam, fascia with the slot below it. */
 .printer {
-  position: relative; z-index: 2;
-  width: min(100%, calc(var(--paper-w, 320px) + 44px));
-}
-.printer-face {
-  height: 58px;
-  border-radius: 16px 16px 6px 6px;
-  background: linear-gradient(180deg, var(--body-hi), var(--body) 60%);
+  position: absolute;
+  top: var(--top);
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: var(--printer-h);
+  border-radius: 16px 16px 7px 7px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0) 5%, rgba(0, 0, 0, 0) 95%, rgba(0, 0, 0, 0.28)),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0) 26%),
+    linear-gradient(180deg, #3a3b3e 0%, #2d2e31 46%, #26272a 46%, #1d1e20 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.08),
-    0 1px 0 rgba(0,0,0,0.25),
-    0 18px 28px -18px rgba(0,0,0,0.55);
-  display: flex; align-items: center; gap: 10px; padding: 0 18px;
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    0 1px 1px rgba(0, 0, 0, 0.35),
+    0 18px 30px -14px rgba(0, 0, 0, 0.5);
+  color: rgba(255, 255, 255, 0.86);
+}
+/* Lid seam, with the lip of light under it. */
+.printer::before {
+  content: "";
+  position: absolute;
+  top: 46%;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 50%, rgba(255, 255, 255, 0.07) 50%);
+}
+/* Thumb notch that opens the lid. */
+.printer::after {
+  content: "";
+  position: absolute;
+  top: calc(46% - 9px);
+  left: 50%;
+  width: 72px;
+  height: 7px;
+  margin-left: -36px;
+  border-radius: 4px;
+  background: #18191b;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.printer-name {
+  position: absolute;
+  bottom: 31px;
+  left: calc(22px + var(--bleed, 0px));
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.controls {
+  position: absolute;
+  right: calc(16px + var(--bleed, 0px));
+  bottom: 23px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .led {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: #6fbf7f;
-  box-shadow: 0 0 6px rgba(111,191,127,0.8);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #41d98a;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 0 7px rgba(65, 217, 138, 0.75);
 }
-.machine.is-printing .led { background: var(--signal); box-shadow: 0 0 7px rgba(226,85,45,0.9); animation: blink 0.5s steps(2) infinite; }
-@keyframes blink { 50% { opacity: 0.35; } }
-.printer-name { font: 500 11px/1 var(--mono); color: #9c968d; letter-spacing: 0.04em; }
-.slot {
-  position: absolute; left: 14px; right: 14px; bottom: 7px; height: 5px;
-  border-radius: 3px;
-  background: #0e0d0c;
-  box-shadow: inset 0 2px 2px rgba(0,0,0,0.8), 0 1px 0 rgba(255,255,255,0.06);
+[data-led="busy"] .led {
+  animation: blink 160ms steps(1) infinite;
+}
+[data-led="error"] .led {
+  background: #ff5b47;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 0 7px rgba(255, 91, 71, 0.8);
+}
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.key {
+  height: 30px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #4d4e52, #3a3b3e);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 2px 3px rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition:
+    transform 160ms var(--spring),
+    box-shadow 80ms;
+}
+.key:hover {
+  background: linear-gradient(180deg, #55565a, #404145);
+}
+.key:active {
+  transform: translateY(1px) scale(0.97);
+  background: #333437;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+.key:focus-visible {
+  outline-color: #8fb4ff;
+}
+/* The slot, and the serrated bar the paper tears against. */
+.mouth {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: calc(var(--paper-w, 640px) + 22px);
+  height: 13px;
+  border-radius: 5px 5px 0 0;
+  background: #09090a;
+  box-shadow:
+    inset 0 2px 3px #000,
+    0 -1px 0 rgba(255, 255, 255, 0.07);
+  transform: translateX(-50%);
+}
+.mouth .bar {
+  position: absolute;
+  right: 7px;
+  bottom: 0;
+  left: 7px;
+  height: 5px;
+  background: linear-gradient(180deg, #9a9da1, #5d6064);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 6px 100% repeat-x;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 6px 100% repeat-x;
+}
+/* The printer's shadow on the wall behind it. */
+.wall-shadow {
+  position: absolute;
+  top: calc(var(--top) + var(--printer-h) - 10px);
+  right: 2%;
+  left: 2%;
+  height: 54px;
+  background: radial-gradient(50% 100% at 50% 0%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 72%);
+  filter: blur(7px);
 }
 
-.playback-tag {
-  position: absolute; z-index: 3; top: 18px; right: max(12px, calc(50% - var(--paper-w, 320px) / 2 - 10px));
-  font: 600 10px/1 var(--mono); letter-spacing: 0.04em;
-  color: var(--paper); background: var(--signal); padding: 5px 7px; border-radius: 4px;
+/* Everything below the slot. The strip is clipped at the slot line. */
+.chute {
+  position: absolute;
+  top: calc(var(--top) + var(--printer-h));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
 }
-
-/* The paper never shrinks below 1 CSS px per dot. When it is wider than the
-   stage, it pans sideways inside this strip; the page itself never scrolls sideways. */
-.pan {
-  position: relative; z-index: 1;
-  align-self: stretch;
-  display: grid;
-  margin-top: -12px; /* emerge from under the slot */
-  padding-bottom: 18px; /* room for the paper shadow inside the scroll box */
-  overflow-x: auto; overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+.slip {
+  position: absolute;
+  top: calc(-1 * var(--tuck, 6px));
+  /* Placed by transform on both axes: a change of paper width moves no layout box. */
+  left: 0;
+  width: var(--paper-w, 0px);
+  height: var(--slip-h, 0px);
+  transform: translate3d(var(--slip-x, 0px), var(--y, 0px), 0);
+  /* The press tug is its own property, so only it eases. */
+  translate: 0 var(--tug, 0px);
+  will-change: transform;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.14)) drop-shadow(0 12px 14px rgba(0, 0, 0, 0.13));
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
-.paper {
-  position: relative;
-  margin-inline: auto;
-  width: var(--paper-w, 320px);
-  filter: drop-shadow(0 1px 0 rgba(0,0,0,0.06)) drop-shadow(0 10px 14px rgba(40,30,20,0.16));
-  cursor: default;
+.slip:focus-visible {
   outline: none;
 }
-.machine.is-printing .paper { cursor: pointer; }
-.feed { overflow: hidden; }
+.slip:focus-visible .ink {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
 .sheet {
-  background: var(--paper);
-  padding: 12px var(--margin, 0px) 0;
-  position: relative;
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(40, 40, 50, 0.07), rgba(40, 40, 50, 0) 4%, rgba(40, 40, 50, 0) 96%, rgba(40, 40, 50, 0.07)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .045 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    #fdfdfb;
+  /* Both ends are cut on the tear bar. */
+  -webkit-mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x;
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--tooth) 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--tooth) 51% repeat-x;
 }
-.sheet::before {
-  /* shade near the slot, where the paper leaves the printer */
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22px;
-  background: linear-gradient(180deg, rgba(40,30,20,0.16), rgba(40,30,20,0));
-  pointer-events: none;
-}
-.sheet canvas {
+canvas.ink {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: block;
   image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  transition: opacity 160ms;
 }
-.tear {
-  /* torn edge: an uneven zigzag in paper colour */
-  height: 13px; margin-top: -1px;
-  background: url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%2764%27%20height=%2713%27%20viewBox=%270%200%2064%2013%27%3E%3Cpolygon%20fill=%27%23fbfaf6%27%20points=%270,0%2064,0%2064,6%2060,11%2055,5%2051,12%2046,7%2041,13%2037,6%2032,10%2027,4%2023,12%2018,8%2013,13%209,5%204,10%200,6%27/%3E%3C/svg%3E") 0 0 / 64px 13px repeat-x;
+canvas.ink.smooth {
+  image-rendering: auto;
+}
+/* The printer's shadow on the paper, just under the slot. */
+.cast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--paper-w, 0px);
+  height: 16px;
+  transform: translate3d(var(--slip-x, 0px), 0, 0);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+
+[data-state="empty"] .slip:not(.ghost),
+[data-state="empty"] .cast {
   visibility: hidden;
 }
-.paper:not(.torn) .feed { box-shadow: none; }
-.paper.torn .sheet { padding-bottom: calc(24px * var(--dot-scale, 1)); }
-.paper.torn .tear { visibility: visible; }
-.paper.torn { animation: settle 0.35s ease-out; }
-@keyframes settle { 0% { transform: translateY(-3px); } 100% { transform: none; } }
+/* The paper shows an older print while the program is broken. */
+.stale canvas.ink {
+  opacity: 0.3;
+}
+/* Press the hanging slip: it gives a little, like paper held by the bar. */
+[data-state="hanging"] .slip {
+  transition: translate 90ms var(--out);
+}
+[data-state="hanging"] .slip:active {
+  --tug: 5px;
+}
+/* The head stops. The strip runs on a hair and comes back. */
+.slip.settle {
+  animation: settle 240ms var(--out);
+}
+@keyframes settle {
+  0% {
+    transform: translate3d(var(--slip-x, 0px), var(--y, 0px), 0);
+  }
+  35% {
+    transform: translate3d(var(--slip-x, 0px), calc(var(--y, 0px) + 3px), 0);
+  }
+  72% {
+    transform: translate3d(var(--slip-x, 0px), calc(var(--y, 0px) - 1px), 0);
+  }
+  100% {
+    transform: translate3d(var(--slip-x, 0px), var(--y, 0px), 0);
+  }
+}
+.slip.appear {
+  animation: appear 180ms linear;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+/* A slip that has left the printer. Out of flow, gone when its animation ends. */
+.slip.ghost {
+  pointer-events: none;
+  transition: none;
+}
+.slip.ghost.dropped {
+  animation: drop 240ms cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
+}
+@keyframes drop {
+  to {
+    transform: translate3d(var(--slip-x, 0px), calc(var(--y, 0px) + 200px), 0);
+    opacity: 0;
+  }
+}
+.slip.ghost.pulled {
+  transform-origin: 50% 0;
+  animation: pull 420ms cubic-bezier(0.4, 0, 0.8, 0.5) forwards;
+}
+@keyframes pull {
+  0% {
+    transform: translate3d(var(--slip-x, 0px), 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  20% {
+    transform: translate3d(var(--slip-x, 0px), 8px, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--slip-x, 0px), 280px, 0) rotate(1.4deg);
+    opacity: 0;
+  }
+}
 
-.skip {
-  margin-top: 10px;
-  border: 0; background: transparent; color: var(--muted);
-  font: 500 12px/1 var(--mono); padding: 8px 10px; cursor: pointer;
-  visibility: hidden;
+.toast {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 10;
+  width: max-content;
+  max-width: min(calc(100% - 32px), 440px);
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #1b1b1d;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 140ms,
+    transform 220ms var(--out);
 }
-.machine.is-printing .skip { visibility: visible; }
-.pan-hint { margin: -6px 0 10px; padding: 0 16px; font: 500 12px/1.4 var(--mono); color: var(--muted); text-align: center; }
+.toast.show {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: translate(-50%, 0);
+}
 
-/* ── Proof strip ────────────────────────────────────── */
-.proof {
-  max-width: 680px; margin: 18px auto 0;
-  border-top: 1px solid var(--rule);
-  padding-top: 14px;
-}
-@media (max-width: 820px) { .proof { margin: 14px 16px 0; } }
-.proof-facts {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0;
-}
-.proof-facts dt { font: 500 11px/1 var(--mono); color: var(--muted); }
-.proof-facts dd { margin: 5px 0 0; font: 600 15px/1.2 var(--mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.proof-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-.hint { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
-.hint code { color: var(--ink-soft); font-size: 12px; overflow-wrap: anywhere; }
-@media (max-width: 480px) {
-  .proof-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
-  .proof-actions .btn { flex: 1 1 0; }
-}
+/* ── Program ────────────────────────────────────────────── */
 
-/* ── Editor ─────────────────────────────────────────── */
-.editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; min-width: 0; }
-.editor-head .label { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status { flex: 1 1 8em; min-width: 0; font: 500 12px/1 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.status.ok { color: var(--ok); }
-.status.warn { color: var(--warn); }
-.status.bad { color: var(--bad); }
+.panel-code {
+  position: relative;
+}
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 18px;
+  font-size: 12px;
+}
+.file {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+}
+.status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.status.ok::before {
+  background: var(--good);
+}
+.status.warn::before {
+  background: var(--warn);
+}
+.status.bad {
+  color: var(--bad);
+}
+.status.bad::before {
+  background: var(--bad);
+}
 
 .editor {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  cursor: text;
+}
+.code {
   position: relative;
-  display: grid; grid-template-columns: auto 1fr;
-  background: #1f1d1b; color: #ece7dd;
-  border-radius: var(--radius);
-  height: clamp(240px, 46vh, 460px);
-  overflow: hidden;
+  min-height: 100%;
+  padding: 12px 0 calc(12px + var(--issues-h, 0px));
+  font: 12.5px/1.62 var(--mono);
+  font-variant-ligatures: none;
 }
-.gutter {
-  margin: 0; padding: 12px 8px 12px 12px;
-  font: 12px/20px var(--mono);
-  color: #6f6a62; text-align: right; user-select: none;
-  overflow: hidden;
-  min-width: 36px;
-}
-.gutter div { padding-right: 2px; }
-.gutter::after { content: ""; display: block; height: 400px; }
-.gutter .bad { color: #ff8a70; font-weight: 700; }
-.gutter .warn { color: #e8b35a; font-weight: 700; }
-.editor textarea, .editor .mirror {
-  margin: 0; border: 0; outline: none; resize: none;
-  padding: 12px 12px 12px 4px;
-  background: transparent; color: inherit;
-  font: 12.5px/20px var(--mono);
-  white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; overflow-x: hidden;
-  tab-size: 2;
-  caret-color: var(--signal);
-}
-.editor textarea:focus-visible { outline: none; }
-.editor:focus-within { box-shadow: 0 0 0 2px var(--signal); }
-.editor textarea[readonly] { caret-color: transparent; }
-.editor .mirror { position: absolute; left: 0; top: 0; visibility: hidden; padding: 0; height: auto; overflow: visible; pointer-events: none; box-sizing: content-box; }
-.gutter div { overflow: hidden; }
-@media (max-width: 820px) { .editor textarea, .editor .mirror { font-size: 16px; line-height: 22px; } .gutter { font-size: 13px; line-height: 22px; } }
-
-.issues { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-.issues .issue {
-  display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: baseline; width: 100%;
-  font: inherit; font-size: 13px; color: inherit; text-align: left; border: 0;
-  padding: 8px 10px; border-radius: 8px; background: var(--card);
-  cursor: pointer;
-}
-.issues .issue:disabled { cursor: default; }
-.issues .issue:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-.issues .sev { font: 700 10px/1 var(--mono); padding: 3px 5px; border-radius: 3px; color: var(--paper); background: var(--bad); }
-.issues .warning .sev { background: var(--warn); }
-.issues .pos { font: 500 12px/1 var(--mono); color: var(--muted); }
-.issues .msg { overflow-wrap: anywhere; }
-
-/* ── Agent setup ────────────────────────────────────── */
-.agent { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--rule); }
-.agent-copy { margin: 8px 0 12px; color: var(--ink-soft); font-size: 14px; }
-.snippet { background: var(--card); border-radius: var(--radius); margin-bottom: 10px; overflow: hidden; }
-.snippet-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 6px 6px 6px 12px; font: 600 11px/1 var(--mono); color: var(--muted);
-  border-bottom: 1px solid var(--rule);
-}
-.snippet pre { margin: 0; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; color: var(--ink); }
-.fine { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
-
-/* ── Footer and toast ───────────────────────────────── */
-.foot { max-width: 1440px; margin: 0 auto; padding: 0 20px 32px; color: var(--muted); font-size: 13px; }
-@media (max-width: 820px) { .foot { padding: 0 16px 28px; } }
-.toast {
-  position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translate(-50%, 20px);
-  width: max-content; max-width: calc(100vw - 32px); text-align: center;
-  /* A long unbroken slip name from a link wraps instead of running off a phone. */
+.lines,
+#source {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: var(--ink); color: var(--paper); padding: 9px 14px; border-radius: 18px;
-  font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
-  transition: opacity 0.18s, transform 0.18s;
+  tab-size: 2;
 }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.lines {
+  counter-reset: line;
+  color: var(--ink);
+}
+.lines > div {
+  position: relative;
+  padding: 0 14px 0 44px;
+  counter-increment: line;
+}
+.lines > div::before {
+  content: counter(line);
+  position: absolute;
+  left: 0;
+  width: 32px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.lines > div.bad {
+  background: rgba(196, 50, 31, 0.07);
+  box-shadow: inset 2px 0 0 var(--bad);
+}
+.lines > div.bad::before {
+  color: var(--bad);
+}
+.lines > div.warn {
+  background: rgba(168, 106, 0, 0.07);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+.lines > div.warn::before {
+  color: var(--warn);
+}
+.t-name {
+  color: #4a5a78;
+}
+.t-str {
+  color: #2f6f4f;
+}
+.t-num {
+  color: #9a5b13;
+}
+.t-punct {
+  color: #a0a0a6;
+}
+#source {
+  position: absolute;
+  top: 12px;
+  left: 44px;
+  display: block;
+  width: calc(100% - 44px);
+  height: calc(100% - 12px);
+  margin: 0;
+  padding: 0 14px 0 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: transparent;
+  caret-color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  overflow: hidden;
+  resize: none;
+}
+#source::selection {
+  background: rgba(47, 111, 237, 0.2);
+  color: transparent;
+}
+
+/* The issue list lies over the foot of the editor. It takes no room of its own. */
+.issues {
+  position: absolute;
+  right: 0;
+  bottom: var(--foot-h);
+  left: 0;
+  max-height: 38%;
+  margin: 0;
+  padding: 6px 8px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--rail);
+  list-style: none;
+}
+.issues:empty {
+  display: none;
+}
+.issue {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+}
+.issue:hover:enabled {
+  background: var(--fill);
+}
+.issue:disabled {
+  cursor: default;
+}
+.issue .pos {
+  color: var(--bad);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.warning .issue .pos {
+  color: var(--warn);
+}
+
+.code-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: var(--foot-h);
+  padding: 0 10px 0 14px;
+  border-top: 1px solid var(--line);
+}
+.spacer {
+  flex: 1;
+}
+.save-label {
+  margin-right: 2px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* ── Agent setup ────────────────────────────────────────── */
+
+.panel-agent .panel-body {
+  padding: 22px 18px 28px;
+}
+.title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.lede {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.steps {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 10px;
+  counter-increment: step;
+}
+.steps > li + li {
+  margin-top: 26px;
+}
+.steps > li::before {
+  content: counter(step);
+  grid-row: 1;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+.steps > li > * {
+  grid-column: 2;
+}
+.steps h3 {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.steps .seg {
+  justify-self: start;
+}
+.steps .btn {
+  justify-self: start;
+}
+.steps .fine {
+  margin-top: -3px;
+}
+.snippet {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--fill);
+}
+#snippet-setup .snippet:not([data-on]) {
+  display: none;
+}
+.snippet pre {
+  margin: 0;
+  padding: 11px 13px;
+  font: 12.5px/1.6 var(--mono);
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.snippet .arg {
+  white-space: nowrap;
+}
+.snippet[data-shell] code::before {
+  content: "$ ";
+  color: var(--faint);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.copy {
+  float: right;
+  height: 26px;
+  margin: -4px -6px 2px 12px;
+  font-family: var(--sans);
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: transform 200ms var(--spring);
+}
+.copy:hover {
+  background: var(--rail);
+}
+.copy:active {
+  transform: scale(0.94);
+}
+.more {
+  margin-top: 26px;
+  padding-left: 34px;
+}
+
+/* ── Desktop: three columns ─────────────────────────────── */
+
+@media (min-width: 1180px) {
+  body {
+    grid-template-columns: clamp(232px, 17vw, 320px) minmax(0, 1fr) clamp(340px, 26vw, 520px);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .topbar,
+  .dock,
+  .scrim,
+  .grip {
+    display: none;
+  }
+  .panel-slips {
+    border-right: 1px solid var(--line);
+  }
+  .panel-slips .panel-body {
+    padding: 22px 16px 16px;
+  }
+  .panel-slips .brand,
+  .panel-slips .field {
+    padding: 0 10px;
+  }
+  /* One line per slip. The note is the tooltip. */
+  .slip-btn .n {
+    display: none;
+  }
+  .rail-right {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--line);
+    background: var(--rail);
+  }
+  .tabs {
+    display: grid;
+    margin: 14px 16px 2px;
+  }
+  .rail-right .panel {
+    flex: 1;
+  }
+  body[data-tab="code"] .panel-agent,
+  body[data-tab="agent"] .panel-code {
+    display: none;
+  }
+}
+
+/* ── Phone and tablet: stage, dock, sheets ──────────────── */
+
+@media (max-width: 1179.98px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .desk-only {
+    display: none !important;
+  }
+  .rail-right {
+    display: contents;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--rail);
+  }
+  .scene {
+    --top: 18px;
+    --printer-h: 88px;
+    --bottom: 48px;
+    --tooth: 5px;
+  }
+  .printer {
+    border-radius: 14px 14px 6px 6px;
+  }
+  .printer::after {
+    width: 56px;
+    height: 6px;
+    margin-left: -28px;
+  }
+  .printer-name {
+    bottom: 22px;
+    left: calc(16px + var(--bleed, 0px));
+  }
+  .controls {
+    right: calc(18px + var(--bleed, 0px));
+    bottom: 24px;
+  }
+  /* The dock has the Print button, under the thumb. */
+  .key {
+    display: none;
+  }
+
+  .dock {
+    position: relative;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: center;
+    gap: 4px;
+    height: var(--dock-h);
+    padding: 0 12px env(safe-area-inset-bottom, 0px) 8px;
+    border-top: 1px solid var(--line);
+    background: var(--rail);
+  }
+  .dock-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 48px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    transition:
+      background-color 120ms,
+      color 120ms,
+      transform 220ms var(--spring);
+  }
+  .dock-btn svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .dock-btn:active {
+    transform: scale(0.92);
+  }
+  .dock-btn[aria-expanded="true"] {
+    background: var(--fill);
+    color: var(--ink);
+  }
+  .dock-print {
+    height: 42px;
+    margin-left: 8px;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 21px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    transition: transform 220ms var(--spring);
+  }
+  .dock-print:active {
+    transform: scale(0.94);
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0 0 var(--dock-h) 0;
+    z-index: 20;
+    background: rgba(20, 20, 25, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms;
+  }
+  body[data-sheet] .scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* The program sheet edits the paper live. Keep the paper in view. */
+  body[data-sheet="code"] .scrim {
+    opacity: 0;
+  }
+
+  /* Sheets. Fixed, so opening one moves nothing on the stage. */
+  .panel {
+    position: fixed;
+    right: 0;
+    bottom: max(var(--dock-h), var(--kb, 0px));
+    left: 0;
+    z-index: 30;
+    width: min(100%, 640px);
+    height: min(74dvh, 620px);
+    max-height: calc(100dvh - var(--kb, 0px) - 56px);
+    margin: 0 auto;
+    border-radius: 18px 18px 0 0;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 -12px 40px rgba(0, 0, 0, 0.16);
+    transform: translate3d(0, 110%, 0);
+    visibility: hidden;
+    transition:
+      transform 300ms var(--out),
+      visibility 0s 300ms;
+  }
+  .panel-code {
+    height: min(58dvh, 520px);
+  }
+  body[data-sheet="slips"] .panel-slips,
+  body[data-sheet="code"] .panel-code,
+  body[data-sheet="agent"] .panel-agent {
+    transform: translate3d(0, var(--drag, 0px), 0);
+    visibility: visible;
+    transition:
+      transform 300ms var(--out),
+      visibility 0s;
+  }
+  .panel.dragging {
+    transition: none !important;
+  }
+  .grip {
+    flex: none;
+    height: 26px;
+    cursor: grab;
+    touch-action: none;
+  }
+  .grip::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 9px auto 0;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+
+  .panel-slips .panel-body {
+    padding: 2px 10px 12px;
+  }
+  .panel-slips .brand {
+    padding: 0 10px 4px;
+  }
+  .panel-slips .brand .wordmark {
+    display: none;
+  }
+  .panel-slips .pitch {
+    margin-top: 0;
+    font-size: 13px;
+  }
+  .gallery {
+    margin-top: 14px;
+  }
+  .slip-btn {
+    height: 44px;
+    font-size: 15px;
+  }
+  .panel-foot {
+    padding: 12px 20px;
+  }
+  .code-head {
+    height: 34px;
+  }
+  .code {
+    font-size: 13px;
+  }
+  .btn {
+    height: 34px;
+  }
+  .panel-agent .panel-body {
+    padding-top: 6px;
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
-  .paper.torn { animation: none; }
-  .machine.is-printing .led { animation: none; }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  .slip.appear {
+    animation-duration: 180ms !important;
+  }
+  [data-state="hanging"] .slip:active {
+    --tug: 0px;
+  }
 }
-
-.bench, .snippet { min-width: 0; }
-.machine.stale .sheet canvas { opacity: 0.35; transition: opacity 0.2s; }
-.btn:disabled { opacity: 0.4; cursor: not-allowed; }

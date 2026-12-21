@@ -1,0 +1,7 @@
+root = Card([top, title, times, Divider("Ingredients"), ing, Divider("Steps"), steps, Divider(), tip])
+top = Row([Badge("RECIPE"), Text("Makes 8")])
+title = Heading("Pancakes")
+times = Stats([Stat("Prep min", "5"), Stat("Rest min", "15"), Stat("Cook min", "12")])
+ing = Table([Col("Item", ["Plain flour", "Baking powder", "Sugar", "Salt", "Milk", "Eggs", "Butter, melted"]), Col("Amount", ["200 g", "2 tsp", "1 tbsp", "1 pinch", "250 ml", "2", "30 g"])])
+steps = List(["Whisk flour, baking powder, sugar and salt.", "Beat in milk, eggs and butter until smooth.", "Rest the batter 15 minutes.", "Butter a pan. Medium heat.", "Pour 60 ml per pancake. Flip when the bubbles pop, about 90 seconds.", "Cook 60 seconds more. Keep in a warm oven."], true)
+tip = Callout("info", "Pan too hot?", "Browns in under a minute? Turn the heat down.")

@@ -2,110 +2,149 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#e7e4de" />
+    <meta name="theme-color" content="#fbfbfa" />
     <title>openui-thermal · Virtual Receipt Printer</title>
     <meta name="description" content="OpenUI Lang slips for 58 mm and 80 mm ESC/POS receipt printers. The paper on this page is the exact printer bitmap." />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='2' width='20' height='28' rx='2' fill='%23fbfaf6' stroke='%231c1a19' stroke-width='2'/%3E%3Cpath d='M10 9h12M10 14h8M10 19h12' stroke='%231c1a19' stroke-width='2'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='4' width='26' height='12' rx='3' fill='%23242527'/%3E%3Cpath d='M8 14h16v14l-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2z' fill='%23fdfdfb' stroke='%23242527' stroke-width='1.5'/%3E%3Cpath d='M11 18h10M11 21.5h7' stroke='%23242527' stroke-width='1.5'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
-  <body>
-    <header class="masthead">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span>openui-thermal</span>
+  <body data-tab="code">
+    <!-- Phone and tablet: name and paper width above the stage. -->
+    <header class="topbar">
+      <span class="wordmark">openui-thermal</span>
+      <div class="seg" role="radiogroup" aria-label="Paper width">
+        <button type="button" role="radio" data-width="58" aria-checked="false">58 mm</button>
+        <button type="button" role="radio" data-width="80" aria-checked="true">80 mm</button>
       </div>
-      <a class="repo-link" id="repo-link" href="https://github.com/hemaaanth/openui-thermal">Source</a>
     </header>
 
-    <section class="intro">
-      <h1 id="headline"></h1>
-      <p id="pitch"></p>
-    </section>
-
-    <main class="desk">
-      <nav class="gallery" aria-label="Example slips">
-        <h2 class="label">Slips</h2>
-        <ul id="gallery-list" role="list"></ul>
-      </nav>
-
-      <section class="stage" aria-label="Virtual printer">
-        <div class="stage-bar">
-          <div class="seg" role="radiogroup" aria-label="Paper width">
+    <!-- Left: what to print. -->
+    <aside class="panel panel-slips" id="panel-slips" aria-label="Slips">
+      <div class="grip" data-grip aria-hidden="true"></div>
+      <div class="panel-body">
+        <div class="brand">
+          <h1 class="wordmark" id="headline">openui-thermal</h1>
+          <p class="pitch" id="pitch"></p>
+        </div>
+        <div class="field desk-only">
+          <span class="field-label" id="width-label">Paper</span>
+          <div class="seg" role="radiogroup" aria-labelledby="width-label">
             <button type="button" role="radio" data-width="58" aria-checked="false">58 mm</button>
             <button type="button" role="radio" data-width="80" aria-checked="true">80 mm</button>
           </div>
-          <div class="stage-actions">
-            <button type="button" class="btn ghost" id="reprint">Print again</button>
-            <button type="button" class="btn" id="playback" title="Types a recorded program while the paper prints. Not a live model.">Playback</button>
-          </div>
         </div>
+        <nav class="gallery" id="gallery-list" aria-label="Example slips"></nav>
+      </div>
+      <footer class="panel-foot">
+        <span>Runs in your browser</span>
+        <a class="link" id="repo-link" href="https://github.com/hemaaanth/openui-thermal">GitHub</a>
+      </footer>
+    </aside>
 
-        <p class="pan-hint" id="pan-hint" hidden></p>
-        <div class="machine" id="machine">
-          <div class="printer" aria-hidden="true">
-            <div class="printer-face">
-              <span class="led"></span>
-              <span class="printer-name" id="printer-name">OT-80 · 203 dpi</span>
-            </div>
-            <div class="slot"></div>
-          </div>
-          <div class="playback-tag" id="playback-tag" hidden>Playback · recorded program · not a live model</div>
-          <div class="pan" id="pan">
-          <div class="paper" id="paper" tabindex="0" aria-label="Printed slip. Tap to skip printing.">
-            <div class="feed">
-              <div class="sheet">
+    <!-- Centre: the printer, and nothing under it but paper. -->
+    <main class="stage-wrap" aria-label="Virtual printer">
+      <div class="stage" id="stage">
+        <div class="scene" id="machine" data-width="80" data-state="empty" data-led="ready">
+          <div class="rig">
+            <div class="wall-shadow" aria-hidden="true"></div>
+            <div class="chute">
+              <div class="slip" id="paper" role="button" tabindex="0" aria-label="Printed slip. Press to tear it off." title="Tear off">
+                <div class="sheet"></div>
                 <canvas class="ink" role="img" aria-label="Rendered slip bitmap"></canvas>
               </div>
+              <div class="cast" aria-hidden="true"></div>
             </div>
-            <div class="tear" aria-hidden="true"></div>
+            <div class="printer">
+              <span class="printer-name" id="printer-name">OT-80 · 203 dpi</span>
+              <div class="controls">
+                <span class="led" aria-hidden="true"></span>
+                <button type="button" class="key" id="reprint" title="Print (Ctrl or ⌘ + Enter)">Print</button>
+              </div>
+              <div class="mouth" aria-hidden="true"><div class="bar"></div></div>
+            </div>
           </div>
-          </div>
-          <button type="button" class="skip" id="skip">Skip</button>
         </div>
-
-        <div class="proof" aria-label="Print proof">
-          <dl class="proof-facts">
-            <div><dt>Paper</dt><dd id="proof-mm">–</dd></div>
-            <div><dt>Width</dt><dd id="proof-dots">–</dd></div>
-            <div><dt>ESC/POS</dt><dd id="proof-bytes">–</dd></div>
-            <div><dt>Screen</dt><dd id="proof-scale">–</dd></div>
-          </dl>
-          <div class="proof-actions">
-            <button type="button" class="btn" id="dl-png">Download PNG</button>
-            <button type="button" class="btn" id="dl-bin">Download ESC/POS .bin</button>
-          </div>
-          <p class="hint">Network printer: <code>nc &lt;printer-ip&gt; 9100 &lt; <span id="bin-name">slip.bin</span></code></p>
-        </div>
-      </section>
-
-      <section class="bench">
-        <div class="editor-head">
-          <h2 class="label" id="editor-label">OpenUI Lang</h2>
-          <span class="status" id="status">–</span>
-          <button type="button" class="btn ghost small" id="share">Copy link</button>
-        </div>
-        <div class="editor">
-          <div class="gutter" id="gutter" aria-hidden="true"></div>
-          <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="OpenUI Lang source" wrap="soft"></textarea>
-        </div>
-        <ul class="issues" id="issues" role="list" aria-live="polite"></ul>
-
-        <section class="agent" aria-labelledby="agent-title">
-          <h2 class="label" id="agent-title">Give your agent a printer</h2>
-          <p class="agent-copy">Your agent calls one tool with a short program. With a printer configured, the slip prints. Without one, the agent gets a PNG preview.</p>
-          <div id="snippets"></div>
-          <button type="button" class="btn wide" id="copy-guide">Copy agent guide</button>
-          <p class="fine" id="guide-size"></p>
-        </section>
-      </section>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </main>
 
-    <footer class="foot">
-      <p>Everything on this page runs in your browser. No server, no keys, no tracking.</p>
-    </footer>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <!-- Right: how the slip is written, and how an agent prints it. -->
+    <aside class="rail-right" aria-label="Program and agent setup">
+      <div class="tabs seg desk-only" role="tablist">
+        <button type="button" role="tab" data-tab="code" aria-selected="true" aria-controls="panel-code">Program</button>
+        <button type="button" role="tab" data-tab="agent" aria-selected="false" aria-controls="panel-agent">Agent setup</button>
+      </div>
+
+      <section class="panel panel-code" id="panel-code" aria-label="OpenUI Lang program">
+        <div class="grip" data-grip aria-hidden="true"></div>
+        <div class="code-head">
+          <span class="file" id="editor-label">OpenUI Lang</span>
+          <span class="status" id="status"></span>
+        </div>
+        <div class="editor" id="editor">
+          <div class="code">
+            <div class="lines" id="lines" aria-hidden="true"></div>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="OpenUI Lang source" wrap="soft"></textarea>
+          </div>
+        </div>
+        <ul class="issues" id="issues" role="list" aria-live="polite"></ul>
+        <div class="code-foot">
+          <button type="button" class="btn" id="share">Copy link</button>
+          <span class="spacer"></span>
+          <span class="save-label">Save</span>
+          <button type="button" class="btn quiet" id="dl-png" title="The slip as a PNG image" disabled>PNG</button>
+          <button type="button" class="btn quiet" id="dl-bin" title="The ESC/POS bytes a printer would get" disabled>.bin</button>
+        </div>
+      </section>
+
+      <section class="panel panel-agent" id="panel-agent" aria-labelledby="agent-title">
+        <div class="grip" data-grip aria-hidden="true"></div>
+        <div class="panel-body">
+          <h2 class="title" id="agent-title">Give your agent a printer</h2>
+          <p class="lede">One MCP tool. Your agent writes a program like the one on this page, and the slip prints. With no printer set up, it gets a PNG back.</p>
+          <ol class="steps">
+            <li>
+              <h3>Install</h3>
+              <div class="snippets" id="snippet-install"></div>
+              <p class="fine" id="install-hint"></p>
+            </li>
+            <li>
+              <h3>Add it to your agent</h3>
+              <div class="seg" role="radiogroup" aria-label="Agent" id="agent-pick"></div>
+              <div class="snippets" id="snippet-setup"></div>
+              <p class="fine" id="agent-hint"></p>
+            </li>
+            <li>
+              <h3>Teach it the components</h3>
+              <button type="button" class="btn" id="copy-guide">Copy agent guide</button>
+              <p class="fine" id="guide-size"></p>
+            </li>
+          </ol>
+          <p class="fine more"><a class="link" id="docs-link" href="https://github.com/hemaaanth/openui-thermal/blob/main/docs/agents.md">Printer setup and other agents</a></p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Phone and tablet: the panels above open as sheets from this dock. -->
+    <div class="scrim" id="scrim"></div>
+    <nav class="dock" aria-label="Controls">
+      <button type="button" class="dock-btn" data-sheet="slips" aria-controls="panel-slips" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/></svg>
+        <span>Slips</span>
+      </button>
+      <button type="button" class="dock-btn" data-sheet="code" aria-controls="panel-code" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg>
+        <span>Program</span>
+      </button>
+      <button type="button" class="dock-btn" data-sheet="agent" aria-controls="panel-agent" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>
+        <span>Agent</span>
+      </button>
+      <button type="button" class="dock-print" id="dock-print">Print</button>
+    </nav>
+
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

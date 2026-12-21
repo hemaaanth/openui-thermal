@@ -1,0 +1,8 @@
+root = Card([top, title, facts, size, Divider("Read first"), files, Divider("Check"), checks, Divider(), note])
+top = Row([Badge("REVIEW"), Text("PR 482")])
+title = Heading("Streamed CSV export")
+facts = KeyValue([["Author", "Sam"], ["Branch", "feat/csv-stream"], ["CI", "Passed, 214 tests"], ["Asked", "Mon 16:40"]])
+size = Stats([Stat("Files", "7"), Stat("Added", "+186"), Stat("Removed", "-41")])
+files = Table([Col("File", ["export/stream.ts", "export/audit.ts", "stream.test.ts"]), Col("Lines", [94, 38, 71], "number")])
+checks = Checklist("checks", [{label: "Memory stays flat at 1M rows", checked: false}, {label: "Audit column is in every row", checked: false}, {label: "Cancel closes the handle", checked: false}, {label: "Empty export has a test", checked: false}, {label: "No customer data in logs", checked: false}])
+note = Callout("info", "Note from Sam", "Start with stream.ts. The rest is plumbing.")

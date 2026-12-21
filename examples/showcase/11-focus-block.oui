@@ -1,0 +1,8 @@
+root = Card([top, title, time, Divider("Done when"), done, Divider("Ignore until 11:00"), ignore, Divider(), next, foot])
+top = Row([Badge("FOCUS"), Text("Tue 22 Dec")])
+title = Heading("Billing fix")
+time = Stats([Stat("Start", "08:00"), Stat("End", "11:00")])
+done = Checklist("done", [{label: "Refunds match the ledger", checked: false}, {label: "Tests pass, PR is open", checked: false}, {label: "Dana has a 3-line summary", checked: false}])
+ignore = List(["Email and chat. Status: away.", "The export review at 15:00.", "Anything that is not refunds."])
+next = KeyValue([["Break", "09:30, 10 min"], ["If stuck", "Ask Lee after 20 min"], ["Next", "11:30, 1:1 with Dana"]])
+foot = Text("Phone in the drawer until 11:00.")

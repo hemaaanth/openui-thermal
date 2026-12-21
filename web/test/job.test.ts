@@ -6,7 +6,7 @@ import { sourceTooLarge } from "../src/limits";
 
 // Drives the same PrintJob object main.ts uses, through the page's transitions.
 const desk = 'root = Card([Heading("Desk test")])';
-const gate = readFileSync("examples/showcase/03-gate-change.oui", "utf8");
+const gate = readFileSync("examples/showcase/04-incident.oui", "utf8");
 
 async function printed(job: PrintJob, source: string) {
   job.setSource(source);

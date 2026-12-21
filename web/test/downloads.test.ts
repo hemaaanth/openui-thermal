@@ -6,12 +6,12 @@ import { binName, blockReason, downloadable, escposDownload, extraBlockers, pngD
 
 describe("downloads", () => {
   it.each([58, 80] as const)("the .bin is exactly renderSlip().escpos at %i mm", async (width) => {
-    const source = readFileSync("examples/showcase/03-gate-change.oui", "utf8");
+    const source = readFileSync("examples/showcase/04-incident.oui", "utf8");
     const r = await renderSlip(source, { width });
-    const d = escposDownload(r, "03-gate-change");
-    expect(d.filename).toBe(`03-gate-change-${width}mm.bin`);
+    const d = escposDownload(r, "04-incident");
+    expect(d.filename).toBe(`04-incident-${width}mm.bin`);
     // The nc hint uses binName() with the selected width; it names the same file.
-    expect(binName("03-gate-change", width)).toBe(d.filename);
+    expect(binName("04-incident", width)).toBe(d.filename);
     expect(r.ok).toBe(true);
     expect(d.bytes.length).toBeGreaterThan(0);
     expect(Buffer.from(d.bytes).equals(Buffer.from(r.escpos))).toBe(true);
@@ -24,7 +24,7 @@ describe("downloads", () => {
 
 describe("downloadable (F1)", () => {
   const idle = { playing: false, pending: false };
-  const gate = readFileSync("examples/showcase/03-gate-change.oui", "utf8");
+  const gate = readFileSync("examples/showcase/04-incident.oui", "utf8");
 
   it("offers a valid slip with non-empty bytes", async () => {
     const r = await renderSlip(gate, { width: 80 });

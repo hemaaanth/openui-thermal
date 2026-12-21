@@ -1,9 +1,15 @@
-import { DOTS_PER_MM, PRINT_MM_PER_SECOND } from "./config";
+import { DOTS_PER_STEP, MAX_PRINT_MS, STEP_MS } from "./config";
 
 export type Bitmap = { width: number; height: number; data: Uint8Array };
+export type PaperWidth = 58 | 80;
 
 // Ink colour. Non-ink pixels stay transparent so the paper tone shows through.
 const INK = [28, 26, 25];
+
+/** Printable dots across at 203 dpi. */
+export const DOTS = { 58: 384, 80: 576 } as const;
+/** Blank paper on each side of the printable area: (58-48)/2 mm and (80-72)/2 mm. */
+export const MARGIN_DOTS = { 58: 40, 80: 32 } as const;
 
 /** Returns true when dot (x, y) is black. Adapts to the renderer's bitmap layout. */
 export type InkReader = (bitmap: Bitmap) => (x: number, y: number) => boolean;
@@ -45,69 +51,114 @@ export function bitmapToImageData(b: Bitmap): ImageData {
 export type Scale = {
   /** CSS px per dot. */
   css: number;
-  /** Device px per dot. Integer when exact. */
+  /** Device px per dot. A whole number when exact. */
   device: number;
+  /** True when every printer dot is a whole square of device pixels. */
   exact: boolean;
 };
 
+/** Room kept on each side of a whole paper strip, in CSS px. */
+const GUTTER = 12;
+/** Below this many CSS px per dot, body text is too small to read. */
+const MIN_CSS = 0.6;
+
 /**
- * Pick the display scale. The rule: never shrink the paper below one CSS px per
- * dot, and always draw each dot as a whole number of device pixels. On a screen
- * narrower than the paper, the paper keeps this scale and pans sideways inside
- * the stage instead of shrinking into unreadable text.
+ * Pick the display scale for a paper width. The paper never scrolls sideways.
+ *
+ * 1. The whole paper, blank margins included, at the largest whole number of
+ *    device px per dot that fits. On a desktop that is 1 CSS px per dot.
+ * 2. If the whole paper does not fit at a readable size: the printable area alone,
+ *    edge to edge. Only blank margin is cropped. A phone at DPR 3 shows 80 mm at
+ *    2 device px per dot this way.
+ * 3. If that does not fit either (80 mm in a narrow DPR 1 window): a smooth fit.
  */
-export function pickScale(availableCss: number, dpr: number): Scale {
-  const paperDots = 640; // 80 mm paper: 576 printable dots plus 4 mm blank margins
-  const cap = availableCss - 16;
-  // Whole CSS px per dot, at least 1.
-  const n = Math.max(1, Math.floor(cap / paperDots));
-  const device = n * dpr;
-  if (Number.isInteger(device)) return { css: n, device, exact: true };
-  // Fractional DPR (for example 1.25 or 1.5): round to whole device px. Round up
-  // when the larger paper still fits, otherwise down, but never below 1 device px.
-  const up = Math.ceil(device);
-  if ((up / dpr) * paperDots <= cap) return { css: up / dpr, device: up, exact: true };
-  const down = Math.max(1, Math.floor(device));
-  return { css: down / dpr, device: down, exact: true };
+export function pickScale(availableCss: number, dpr: number, width: PaperWidth = 80): Scale {
+  const dots = DOTS[width];
+  const paper = dots + 2 * MARGIN_DOTS[width];
+  const most = Math.max(1, Math.round(dpr));
+  for (let device = most; device >= 1 && device / dpr >= MIN_CSS; device--) {
+    const css = device / dpr;
+    if (paper * css <= availableCss - 2 * GUTTER) return { css, device, exact: true };
+  }
+  for (let device = most; device >= 1 && device / dpr >= MIN_CSS; device--) {
+    const css = device / dpr;
+    if (dots * css <= availableCss) return { css, device, exact: true };
+  }
+  const css = Math.min(1, availableCss / dots);
+  return { css, device: css * dpr, exact: false };
 }
 
-/** Whole paper (printable dots plus blank margins) in CSS px at this scale. */
-export function paperCss(width: 58 | 80, scale: Scale) {
-  return (width === 58 ? 384 + 80 : 576 + 64) * scale.css;
+/** Width of the paper strip on screen, in CSS px. Blank margin is cropped when the screen is too narrow for it. */
+export function paperCss(width: PaperWidth, scale: Scale, availableCss = Infinity) {
+  const whole = (DOTS[width] + 2 * MARGIN_DOTS[width]) * scale.css;
+  if (whole <= availableCss - 2 * GUTTER) return whole;
+  // Too narrow for the whole strip: it runs from edge to edge, with no sliver of desk beside it.
+  return Math.min(whole, Math.max(DOTS[width] * scale.css, availableCss));
 }
 
-type Mode = "print" | "instant" | "follow";
+/**
+ * How a print is stepped. The strip leaves the slot in equal jumps, never a glide.
+ * Long slips take bigger jumps (whole 1 mm units) so no print runs past MAX_PRINT_MS.
+ */
+export function printPlan(lengthDots: number): { stepDots: number; steps: number; ms: number } {
+  const mostSteps = Math.floor(MAX_PRINT_MS / STEP_MS);
+  let stepDots = DOTS_PER_STEP;
+  if (Math.ceil(lengthDots / stepDots) > mostSteps) stepDots = Math.ceil(lengthDots / mostSteps / 8) * 8;
+  const steps = Math.max(1, Math.ceil(lengthDots / stepDots));
+  return { stepDots, steps, ms: steps * STEP_MS };
+}
+
+/** Blank paper above the first row. CSS px. */
+const LEAD_PX = 14;
+/** How much of that stays inside the printer, so the cut edge at the top never shows. CSS px. */
+const TUCK_PX = 6;
+/** Blank paper under the last row, down to the cut edge. CSS px. */
+const TAIL_PX = 24;
+
+type Mode = "print" | "instant";
+export type PaperState = "empty" | "printing" | "hanging";
+
+const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * The paper strip under the printer slot. The canvas holds the renderer bitmap at
- * its native size, one canvas pixel per printer dot, scaled with nearest neighbour.
+ * its native size, one canvas pixel per printer dot.
+ *
+ * Nothing here takes part in page layout. The strip is absolutely positioned in
+ * the scene and moves only by `transform`, so a print cannot move anything else.
+ * The scene gets its full height once, before the first step of a print.
  */
 export class Paper {
   readonly el: HTMLElement;
-  private feed: HTMLElement;
-  private sheet: HTMLElement;
+  private scene: HTMLElement;
+  private chute: HTMLElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private bitmap: Bitmap | null = null;
-  private paperWidth: 58 | 80 = 80;
+  private paperWidth: PaperWidth = 80;
   private scale: Scale = { css: 1, device: 1, exact: true };
-  private revealed = 0;
-  private target = 0;
-  private final = true;
+  private room = 0;
+  private dpr = 1;
   private raf = 0;
-  private last = 0;
-  onState: (state: "idle" | "printing" | "done") => void = () => {};
+  private settleTimer = 0;
+  /** Laid-out strip: left edge in the rig, width, full height, and the length that hangs out. CSS px. */
+  private geo = { x: 0, w: 0, h: 0, hang: 0 };
+  state: PaperState = "empty";
+  onState: (state: PaperState, was: PaperState) => void = () => {};
 
-  constructor(host: HTMLElement) {
-    this.el = host;
-    this.feed = host.querySelector(".feed") as HTMLElement;
-    this.sheet = host.querySelector(".sheet") as HTMLElement;
-    this.canvas = host.querySelector("canvas.ink") as HTMLCanvasElement;
+  constructor(scene: HTMLElement) {
+    this.scene = scene;
+    this.chute = scene.querySelector(".chute") as HTMLElement;
+    this.el = scene.querySelector(".slip") as HTMLElement;
+    this.canvas = scene.querySelector("canvas.ink") as HTMLCanvasElement;
     this.ctx = this.canvas.getContext("2d")!;
   }
 
-  setScale(scale: Scale) {
-    this.scale = scale;
+  /** The stage changed size, or the selected paper width did. Lays the printer and strip out again. */
+  fit(room: number, dpr: number, width: PaperWidth) {
+    this.room = room;
+    this.dpr = dpr;
+    if (!this.bitmap) this.paperWidth = width;
     this.layout();
   }
 
@@ -116,73 +167,105 @@ export class Paper {
   }
 
   get printing() {
-    return this.raf !== 0;
+    return this.state === "printing";
   }
 
-  show(bitmap: Bitmap, paperWidth: 58 | 80, mode: Mode) {
-    const changedWidth = paperWidth !== this.paperWidth;
+  private snap(v: number) {
+    return Math.round(v * this.dpr) / this.dpr;
+  }
+
+  show(bitmap: Bitmap, paperWidth: PaperWidth, mode: Mode) {
+    const still = reducedMotion();
+    this.stop();
+    if (mode === "print" && this.state !== "empty" && !still) this.dropGhost("dropped");
     this.bitmap = bitmap;
     this.paperWidth = paperWidth;
     this.canvas.width = Math.max(1, bitmap.width);
     this.canvas.height = Math.max(1, bitmap.height);
     this.ctx.putImageData(bitmapToImageData(bitmap), 0, 0);
-    this.target = bitmap.height;
-    if (mode === "instant") {
-      this.final = true;
-      this.revealed = bitmap.height;
-      this.stop();
-      this.layout();
-      this.onState("done");
+    this.el.classList.remove("settle", "appear");
+    this.layout();
+    if (mode === "print" && !still) {
+      this.feed();
       return;
     }
+    this.reveal(Infinity);
     if (mode === "print") {
-      this.final = true;
-      this.revealed = 0;
-    } else {
-      // follow: keep what is already out of the slot, wait for more.
-      this.final = false;
-      if (changedWidth) this.revealed = 0;
-      this.revealed = Math.min(this.revealed, bitmap.height);
+      // Reduced motion: no feed. The slip fades in where it hangs.
+      void this.el.offsetWidth;
+      this.el.classList.add("appear");
     }
-    this.layout();
-    this.start();
+    this.scene.dataset.printMs = "0";
+    this.setState("hanging");
   }
 
-  /** Playback ended: let the paper finish and tear. */
-  finish() {
-    this.final = true;
-    if (!this.raf) this.start();
-  }
-
+  /** Jump to the end of the print. */
   skip() {
-    if (!this.bitmap) return;
-    this.revealed = this.target;
-    if (!this.final) {
-      this.layout();
-      return;
-    }
+    if (this.state !== "printing") return;
     this.stop();
-    this.layout();
-    this.onState("done");
+    this.reveal(Infinity);
+    this.setState("hanging");
   }
 
-  private start() {
+  /** Tear the hanging slip off. The printer is left empty. */
+  tear(): boolean {
+    if (this.state !== "hanging") return false;
+    this.dropGhost("pulled");
+    this.empty();
+    return true;
+  }
+
+  /** Empty printer: nothing hangs from the slot. A slip that was there falls away. */
+  clear() {
+    if (this.state !== "empty") this.dropGhost("dropped");
+    this.empty();
+  }
+
+  private empty() {
     this.stop();
-    this.el.classList.remove("torn");
-    this.onState("printing");
-    this.last = performance.now();
-    const speed = PRINT_MM_PER_SECOND * DOTS_PER_MM; // dots per second
+    this.bitmap = null;
+    this.el.classList.remove("settle", "appear");
+    this.setState("empty");
+    this.layout();
+  }
+
+  private setState(state: PaperState) {
+    const was = this.state;
+    this.state = state;
+    this.scene.dataset.state = state;
+    if (was !== state) this.onState(state, was);
+  }
+
+  /** Puts `px` of the strip below the slot. Transform only. */
+  private reveal(px: number) {
+    const hidden = Math.max(0, this.geo.hang - px);
+    this.el.style.setProperty("--y", `${-this.snap(hidden)}px`);
+  }
+
+  private feed() {
+    const css = this.scale.css;
+    const hang = this.geo.hang;
+    const plan = printPlan(Math.ceil(hang / css));
+    const stepPx = plan.stepDots * css;
+    // State first: the hanging state has a press transition that must not ease the feed.
+    this.setState("printing");
+    this.reveal(0);
+    const t0 = performance.now();
+    let shown = 0;
     const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - this.last) / 1000);
-      this.last = now;
-      // Advance in 8-dot bands, like a head stepping the paper.
-      const next = Math.min(this.target, this.revealed + speed * dt);
-      this.revealed = next;
-      this.layout(true);
-      if (this.revealed >= this.target && this.final) {
+      // +4 ms keeps a frame's timestamp clear of a step boundary, so no step lands a frame late.
+      const step = Math.min(plan.steps, Math.max(0, 1 + Math.floor((now - t0 + 4) / STEP_MS)));
+      if (step !== shown) {
+        shown = step;
+        this.reveal(step * stepPx);
+      }
+      if (step >= plan.steps) {
         this.raf = 0;
-        this.layout();
-        this.onState("done");
+        this.scene.dataset.printMs = String(Math.round(performance.now() - t0));
+        this.scene.dataset.printSteps = String(plan.steps);
+        this.el.classList.add("settle");
+        this.settleTimer = window.setTimeout(() => this.el.classList.remove("settle"), 260);
+        this.setState("hanging");
         return;
       }
       this.raf = requestAnimationFrame(tick);
@@ -193,24 +276,68 @@ export class Paper {
   private stop() {
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    clearTimeout(this.settleTimer);
   }
 
-  private layout(stepped = false) {
+  /**
+   * The slip that was hanging leaves. A copy of it falls away while the real strip
+   * is free for the next print. The copy keeps its own size, is out of flow, and is
+   * removed when its animation ends.
+   */
+  private dropGhost(how: "dropped" | "pulled") {
+    if (!this.bitmap || reducedMotion()) return;
+    const ghost = this.el.cloneNode(true) as HTMLElement;
+    for (const a of ["id", "tabindex", "role", "aria-label", "title"]) ghost.removeAttribute(a);
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.classList.remove("settle", "appear");
+    ghost.classList.add("ghost", how);
+    ghost.style.setProperty("--slip-x", `${this.geo.x}px`);
+    ghost.style.width = `${this.geo.w}px`;
+    ghost.style.height = `${this.geo.h}px`;
+    (ghost.querySelector("canvas") as HTMLCanvasElement).getContext("2d")!.drawImage(this.canvas, 0, 0);
+    this.chute.insertBefore(ghost, this.el);
+    const done = () => ghost.remove();
+    ghost.addEventListener("animationend", done, { once: true });
+    setTimeout(done, 800);
+  }
+
+  private layout() {
+    const w = this.paperWidth;
+    const room = this.room;
+    this.scale = pickScale(room, this.dpr, w);
     const s = this.scale.css;
     const b = this.bitmap;
-    const dotsWide = b ? b.width : this.paperWidth === 58 ? 384 : 576;
-    const marginDots = this.paperWidth === 58 ? 40 : 32; // (58-48)/2 mm and (80-72)/2 mm
-    const root = ((this.el.closest(".machine") as HTMLElement | null) ?? this.el).style;
-    root.setProperty("--dot-scale", String(s));
-    root.setProperty("--paper-w", `${(dotsWide + 2 * marginDots) * s}px`);
-    root.setProperty("--margin", `${marginDots * s}px`);
-    this.canvas.style.width = `${dotsWide * s}px`;
-    this.canvas.style.height = `${(b ? b.height : 0) * s}px`;
-    const rows = stepped ? Math.floor(this.revealed / 8) * 8 : this.revealed;
-    const done = b !== null && this.final && this.revealed >= this.target;
-    this.el.classList.toggle("torn", done);
-    this.el.classList.toggle("feeding", !done);
-    this.feed.style.height = done ? "auto" : `${rows * s}px`;
-    this.sheet.dataset.width = String(this.paperWidth);
+    const style = this.scene.style;
+    const paperW = this.snap(paperCss(w, this.scale, room));
+    // The printer keeps one body size for both papers. When an 80 mm strip cannot
+    // sit inside the stage with a body around it, the body runs off both edges.
+    const paper80 = paperCss(80, pickScale(room, this.dpr, 80), room);
+    const fits = paper80 + 2 * 20 <= room - 16;
+    const pad = Math.min(28, (room - 16 - paper80) / 2);
+    const bleed = fits ? 0 : 24;
+    const bodyW = this.snap(fits ? paper80 + 2 * pad : room + 2 * bleed);
+    const inkW = DOTS[w] * s;
+    const inkH = (b ? b.height : 0) * s;
+    this.geo = {
+      x: this.snap((bodyW - paperW) / 2),
+      w: paperW,
+      h: this.snap(LEAD_PX + inkH + TAIL_PX),
+      hang: b ? this.snap(LEAD_PX + inkH + TAIL_PX - TUCK_PX) : 0,
+    };
+    style.setProperty("--paper-w", `${paperW}px`);
+    style.setProperty("--body-w", `${bodyW}px`);
+    style.setProperty("--bleed", `${bleed}px`);
+    style.setProperty("--rig-x", `${this.snap((room - bodyW) / 2)}px`);
+    style.setProperty("--slip-x", `${this.geo.x}px`);
+    style.setProperty("--slip-h", `${this.geo.h}px`);
+    style.setProperty("--hang", `${this.geo.hang}px`);
+    style.setProperty("--tuck", `${TUCK_PX}px`);
+    this.canvas.style.width = `${inkW}px`;
+    this.canvas.style.height = `${inkH}px`;
+    // By transform, like the strip: the ink's layout box never moves.
+    this.canvas.style.transform = `translate(${this.snap((paperW - inkW) / 2)}px, ${LEAD_PX}px)`;
+    this.canvas.classList.toggle("smooth", !this.scale.exact);
+    this.scene.dataset.width = String(w);
+    if (this.state !== "printing") this.reveal(Infinity);
   }
 }

@@ -1,40 +1,28 @@
 import { renderSlip, type RenderResult, type PaperWidth } from "../../src/index";
 import { HEADLINE, PITCH, REPO_URL } from "./config";
-import { Paper, paperCss, pickScale } from "./paper";
-import { SLIPS, type Slip } from "./slips";
+import { Paper } from "./paper";
+import { GROUPS, SLIPS, type Slip } from "./slips";
 import { encodeShare, readLink } from "./share";
 import { guideFor, guideSizeText } from "./guide";
-import { binName, escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
+import { escposDownload, extraBlockers, pngDownload, saveDownload } from "./downloads";
 import { MAX_SOURCE_CHARS, normalizeNewlines, sourceTooLarge } from "./limits";
 import { PrintJob } from "./job";
-import { AGENT_SNIPPETS } from "./agent";
+import { INSTALL, SETUP, type AgentSnippet } from "./agent";
+import { highlightLine } from "./highlight";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+};
 
 // ── Static text ──────────────────────────────────────────
 $("#headline").textContent = HEADLINE;
 $("#pitch").textContent = PITCH;
 ($("#repo-link") as HTMLAnchorElement).href = REPO_URL;
-for (const s of AGENT_SNIPPETS) {
-  const box = document.createElement("div");
-  box.className = "snippet";
-  const head = document.createElement("div");
-  head.className = "snippet-head";
-  const label = document.createElement("span");
-  label.textContent = s.label;
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "btn ghost small";
-  btn.dataset.copy = s.id;
-  btn.textContent = "Copy";
-  const pre = document.createElement("pre");
-  const code = document.createElement("code");
-  code.textContent = s.text;
-  pre.append(code);
-  head.append(label, btn);
-  box.append(head, pre);
-  $("#snippets").append(box);
-}
+($("#docs-link") as HTMLAnchorElement).href = `${REPO_URL}/blob/main/docs/agents.md`;
 
 // ── State ────────────────────────────────────────────────
 const state = {
@@ -42,66 +30,60 @@ const state = {
   /** The render on the paper. While editing it can be an older good print. */
   shown: null as RenderResult | null,
   name: "slip",
+  /** The current source cannot print. */
+  bad: false,
 };
-/** Source, width, Playback and the last render. Downloads come only from job.download(). */
+/** Source, width and the last render. Downloads come only from job.download(). */
 const job = new PrintJob();
-// Playback types a program while the paper prints. See playback() below.
-let finishPlayback = false;
-let playTimer = 0;
 
 const machine = $("#machine");
-const paper = new Paper($("#paper"));
+const stage = $("#stage");
+const paper = new Paper(machine);
 const editor = $<HTMLTextAreaElement>("#source");
 editor.maxLength = MAX_SOURCE_CHARS;
-const gutter = $("#gutter");
+const editorBox = $("#editor");
+const linesEl = $("#lines");
 const issuesEl = $("#issues");
 const statusEl = $("#status");
 
-paper.onState = (s) => machine.classList.toggle("is-printing", s === "printing");
-
-// ── Scale ────────────────────────────────────────────────
-function availableWidth() {
-  const stage = $(".stage");
-  const w = stage.clientWidth;
-  return Math.min(w, 716);
-}
-function applyScale() {
-  paper.setScale(pickScale(availableWidth(), window.devicePixelRatio || 1));
-  updateProof();
-  fitPan();
+// ── Touch feedback ───────────────────────────────────────
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A short buzz where the device has one. Never needed to use the page. */
+function haptic(ms: number) {
+  if (still()) return;
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // No vibration here. The press states on screen carry the feedback.
+  }
 }
 
-// ── Pan ──────────────────────────────────────────────────
-// The paper keeps whole device px per dot. When it is wider than the stage it
-// pans inside #pan. On a fresh print, start at the left edge of the printed area
-// (80 mm on a phone), or centred when only the blank margins overflow (58 mm).
-const pan = $("#pan");
-function fitPan() {
-  const sc = paper.currentScale;
-  const over = paperCss(job.width, sc) - pan.clientWidth;
-  const margin = (job.width === 58 ? 40 : 32) * sc.css;
-  pan.scrollLeft = over > 0 ? Math.min(margin, over / 2) : 0;
-  const printable = (job.width === 58 ? 384 : 576) * sc.css;
-  const hint = $("#pan-hint");
-  hint.hidden = printable <= pan.clientWidth;
-  hint.textContent = `${job.width} mm shown at 1:1, wider than this screen. Swipe the paper →`;
+function setLed() {
+  machine.dataset.led = paper.printing ? "busy" : state.bad ? "error" : "ready";
 }
-/** True when 80 mm printed area cannot show at its scale without panning. */
-function narrowScreen() {
-  return 576 * paper.currentScale.css > pan.clientWidth;
+paper.onState = (now, was) => {
+  setLed();
+  if (now === "printing") haptic(8);
+  if (now === "hanging" && was === "printing") haptic(12);
+};
+
+// ── Fit ──────────────────────────────────────────────────
+// The stage is the only thing that changes size, and only when the window does.
+function refit() {
+  paper.fit(stage.clientWidth, window.devicePixelRatio || 1, job.width);
 }
 let lastDpr = window.devicePixelRatio;
-new ResizeObserver(() => applyScale()).observe($(".stage"));
+new ResizeObserver(refit).observe(stage);
 setInterval(() => {
   if (window.devicePixelRatio !== lastDpr) {
     lastDpr = window.devicePixelRatio;
-    applyScale();
+    refit();
   }
 }, 1000);
 
 // ── Rendering ────────────────────────────────────────────
 let renderSeq = 0;
-async function render(raw: string, mode: "print" | "instant" | "follow", partial = false) {
+async function render(raw: string, mode: "print" | "instant") {
   const seq = ++renderSeq;
   const width = job.width;
   const source = normalizeNewlines(raw);
@@ -110,36 +92,42 @@ async function render(raw: string, mode: "print" | "instant" | "follow", partial
     refuse(big);
     return null;
   }
-  const result = await renderSlip(source, { width, partial });
+  const result = await renderSlip(source, { width });
   if (seq !== renderSeq) return null;
   job.rendered(source, width, result);
-  const issues = partial ? [] : [...result.issues, ...extraBlockers(result)];
+  const issues = [...result.issues, ...extraBlockers(result)];
+  const printable = result.ok && !issues.some((i) => i.severity === "error");
   // While editing, a broken program keeps the last good print on the paper
-  // (dimmed) instead of feeding an empty stub. Downloads are off: they only
-  // only ever come from job.download(), the render of the current source.
-  const keep = !result.ok && mode === "instant" && state.shown?.ok === true && state.shown.width === width;
+  // (dimmed). Downloads are off: they only ever come from job.download(),
+  // the render of the current source.
+  const keep = !printable && mode === "instant" && state.shown !== null && state.shown.width === width;
   machine.classList.toggle("stale", keep);
-  if (keep) {
-    showIssues(issues, false);
-    statusEl.textContent += " · paper shows last good print";
-    updateProof();
+  showIssues(issues);
+  updateExports();
+  if (keep) return result;
+  if (!printable) {
+    // A real printer prints nothing for a program it refuses. So does this one.
+    state.shown = null;
+    paper.clear();
+    refit();
+    showPrinterWidth(width);
+    if (mode === "print") {
+      const first = issues.find((i) => i.severity === "error");
+      toast(first ? `Not printed. ${first.message}` : "Not printed. The program has errors.", 5000);
+    }
     return result;
   }
-  const widthChanged = state.shown?.width !== width;
   state.shown = result;
+  if (mode === "print") stage.scrollTop = 0;
   paper.show(result.bitmap, width, mode);
-  if (widthChanged || mode === "print") fitPan();
   showPrinterWidth(width);
-  showIssues(issues, partial);
-  updateProof();
   // A clean print answers a refused link: its toast is no longer news.
-  if (!partial && result.ok && issues.length === 0) hideRefusalToast();
+  hideRefusalToast();
   return result;
 }
 
-/** The printer label under the paper. */
+/** The printer's model label. */
 function showPrinterWidth(width: PaperWidth) {
-  machine.dataset.width = String(width);
   $("#printer-name").textContent = `OT-${width} · 203 dpi`;
 }
 
@@ -149,93 +137,51 @@ function refuse(message: string) {
   // Drop the last render: its bytes belong to a source that is no longer here.
   job.reject(sourceTooLarge(editor.value) ? "" : editor.value);
   machine.classList.toggle("stale", state.shown !== null);
-  showIssues([{ severity: "error", message, line: 0, column: 0 }], false);
-  updateProof();
+  showIssues([{ severity: "error", message, line: 0, column: 0 }]);
+  updateExports();
 }
 
-function updateProof() {
-  // PNG and .bin are offered only for the latest render of the current source,
-  // and only when the CLI would print it too (see downloadable()).
+/**
+ * PNG and .bin are offered only for the latest render of the current source,
+ * and only when the CLI would print it too (see downloadable()).
+ */
+function updateExports() {
   const ok = job.download();
-  ($("#dl-bin") as HTMLButtonElement).disabled = !ok;
-  ($("#dl-png") as HTMLButtonElement).disabled = !ok;
-  $("#proof-bytes").textContent = ok ? `${ok.escpos.length.toLocaleString("en-US")} B` : (job.reason() ?? "none");
-  // The nc hint names the file Download .bin would save now: this slip at the current width.
-  $("#bin-name").textContent = binName(state.name, job.width);
-  const r = state.shown;
-  const sc = paper.currentScale;
-  if (!r) return;
-  $("#proof-mm").textContent = `${r.heightMm.toFixed(1)} mm`;
-  $("#proof-dots").textContent = `${r.bitmap.width} dots`;
-  $("#proof-scale").textContent = sc.exact
-    ? `1 dot = ${sc.device} px`
-    : `1 dot ≈ ${sc.device.toFixed(2)} px`;
-  $("#proof-scale").title = sc.exact
-    ? "Each printer dot is drawn as an exact square of device pixels."
-    : "Scaled to fit this screen with nearest-neighbour sampling.";
+  for (const id of ["#dl-png", "#dl-bin"]) ($(id) as HTMLButtonElement).disabled = !ok;
 }
 
-// ── Issues and gutter ────────────────────────────────────
+// ── Program view ─────────────────────────────────────────
+// The textarea holds the text and the caret. Under it, one row per source line
+// carries the line number, the colours and the error marks. Both wrap the same
+// way, so a number always sits beside its own line.
 let issueLines = new Map<number, "bad" | "warn">();
-// Soft-wrapped editor: a hidden mirror measures each source line so the
-// line numbers stay next to the line they belong to.
-const mirror = document.createElement("div");
-mirror.className = "mirror";
-mirror.setAttribute("aria-hidden", "true");
-editor.parentElement!.append(mirror);
-function drawGutter() {
-  // Over the limits the gutter stays empty: one row per line would stall the page.
+function drawLines() {
+  // Over the limits the rows stay empty: one row per line would stall the page.
   if (sourceTooLarge(editor.value)) {
-    mirror.replaceChildren();
-    gutter.replaceChildren();
+    linesEl.replaceChildren();
     return;
   }
-  const lines = editor.value.split("\n");
-  const cs = getComputedStyle(editor);
-  mirror.style.width = `${editor.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)}px`;
-  mirror.replaceChildren(
-    ...lines.map((l) => {
-      const d = document.createElement("div");
-      d.textContent = l || " ";
-      return d;
-    }),
-  );
-  const heights = Array.from(mirror.children, (c) => (c as HTMLElement).offsetHeight);
-  gutter.replaceChildren(
-    ...heights.map((h, i) => {
-      const d = document.createElement("div");
-      d.style.height = `${h}px`;
-      d.textContent = String(i + 1);
-      const cls = issueLines.get(i + 1);
-      if (cls) d.className = cls;
-      return d;
-    }),
-  );
-  gutter.scrollTop = editor.scrollTop;
+  const rows = editor.value.split("\n").map((line, i) => {
+    const row = el("div", issueLines.get(i + 1) ?? "");
+    if (!line) row.textContent = "\u200b";
+    for (const [kind, text] of highlightLine(line)) {
+      if (kind === "text") row.append(text);
+      else row.append(el("span", `t-${kind}`, text));
+    }
+    return row;
+  });
+  linesEl.replaceChildren(...rows);
 }
-new ResizeObserver(() => drawGutter()).observe(editor);
-editor.addEventListener("scroll", () => (gutter.scrollTop = editor.scrollTop));
 
-function showIssues(issues: RenderResult["issues"], pending = false) {
+function showIssues(issues: RenderResult["issues"]) {
   issuesEl.replaceChildren();
   issueLines = new Map();
   for (const i of issues) {
     if (i.line) issueLines.set(i.line, i.severity === "error" ? "bad" : (issueLines.get(i.line) ?? "warn"));
-    const li = document.createElement("li");
-    li.className = i.severity;
-    const row = document.createElement("button");
+    const li = el("li", i.severity);
+    const row = el("button", "issue");
     row.type = "button";
-    row.className = "issue";
-    const sev = document.createElement("span");
-    sev.className = "sev";
-    sev.textContent = i.severity === "error" ? "ERROR" : "WARN";
-    const pos = document.createElement("span");
-    pos.className = "pos";
-    pos.textContent = i.line ? `L${i.line}:${i.column ?? 1}` : "whole slip";
-    const msg = document.createElement("span");
-    msg.className = "msg";
-    msg.textContent = i.message;
-    row.append(sev, pos, msg);
+    row.append(el("span", "pos", i.line ? `L${i.line}` : "Slip"), el("span", "msg", i.message));
     if (i.line) row.addEventListener("click", () => jumpTo(i.line, i.column));
     else row.disabled = true;
     li.append(row);
@@ -243,15 +189,18 @@ function showIssues(issues: RenderResult["issues"], pending = false) {
   }
   const errors = issues.filter((i) => i.severity === "error").length;
   const warns = issues.length - errors;
-  statusEl.className = "status " + (pending ? "" : errors ? "bad" : warns ? "warn" : "ok");
-  statusEl.textContent = pending
-    ? "printing…"
-    : errors || warns
-      ? [errors && `${errors} error${errors > 1 ? "s" : ""}`, warns && `${warns} warning${warns > 1 ? "s" : ""}`]
-          .filter(Boolean)
-          .join(", ")
-      : "parses clean";
-  drawGutter();
+  state.bad = errors > 0;
+  statusEl.className = "status " + (errors ? "bad" : warns ? "warn" : "ok");
+  statusEl.textContent = errors
+    ? `${errors} error${errors > 1 ? "s" : ""}`
+    : warns
+      ? `${warns} warning${warns > 1 ? "s" : ""}`
+      : "Prints clean";
+  // The list lies over the foot of the editor. The editor keeps that much spare
+  // scroll room, so the last line can always be read. Nothing moves.
+  editorBox.style.setProperty("--issues-h", `${issuesEl.offsetHeight}px`);
+  setLed();
+  drawLines();
 }
 
 function jumpTo(line?: number, column?: number) {
@@ -260,43 +209,28 @@ function jumpTo(line?: number, column?: number) {
   let at = 0;
   for (let i = 0; i < line - 1 && i < lines.length; i++) at += lines[i].length + 1;
   at += Math.max(0, (column ?? 1) - 1);
-  editor.focus();
+  editor.focus({ preventScroll: true });
   editor.setSelectionRange(at, at);
-  // Soft wrap: measure where the column falls inside its wrapped line, not
-  // line × line-height. A marker span in the mirror row gives the exact offset.
-  const rows = mirror.children;
-  const target = rows[Math.min(line, rows.length) - 1] as HTMLElement | undefined;
-  const first = rows[0] as HTMLElement | undefined;
-  const lh = parseFloat(getComputedStyle(editor).lineHeight) || 20;
-  if (!target || !first) return;
-  const text = lines[Math.min(line, lines.length) - 1] ?? "";
-  const col = Math.min(text.length, Math.max(0, (column ?? 1) - 1));
-  const mark = document.createElement("span");
-  mark.textContent = text.slice(col) || " ";
-  target.replaceChildren(text.slice(0, col), mark);
-  const y = mark.offsetTop - first.offsetTop;
-  target.textContent = text || " ";
-  editor.scrollTop = Math.max(0, y - 2 * lh);
+  const row = linesEl.children[Math.min(line, linesEl.children.length) - 1] as HTMLElement | undefined;
+  if (row) editorBox.scrollTop = Math.max(0, row.offsetTop - 48);
 }
 
 // ── Editor ───────────────────────────────────────────────
 let editTimer = 0;
 editor.addEventListener("input", () => {
-  if (job.playing) return;
   state.slip = null;
   state.name = "my-slip";
   markGallery();
   clearTimeout(editTimer);
   const big = sourceTooLarge(editor.value);
   if (big) {
-    drawGutter();
     refuse(big);
     return;
   }
   // Downloads go off at once and come back only with the new render.
   const ticket = job.edit(editor.value);
-  updateProof();
-  drawGutter();
+  updateExports();
+  drawLines();
   editTimer = window.setTimeout(() => {
     // A slip, share link or refused link that came in after this keystroke wins.
     if (!job.editWaiting(ticket)) return;
@@ -311,164 +245,127 @@ editor.addEventListener("paste", (e) => {
   const big = sourceTooLarge(next);
   if (big) {
     e.preventDefault();
-    toast(`Paste refused. ${big}`);
+    toast(`Paste refused. ${big}`, 4000);
   }
 });
 // Tab is not captured: it moves focus out of the editor, as everywhere else.
 
-// ── Gallery ──────────────────────────────────────────────
+// ── Slips ────────────────────────────────────────────────
 const list = $("#gallery-list");
-SLIPS.forEach((slip, idx) => {
-  if (idx > 0 && SLIPS[idx - 1].hero && !slip.hero) {
-    const sep = document.createElement("li");
-    sep.className = "sep";
-    sep.setAttribute("aria-hidden", "true");
-    list.append(sep);
+for (const group of GROUPS) {
+  const box = el("div", "group");
+  const ul = el("ul");
+  for (const slip of SLIPS.filter((s) => s.group === group)) {
+    const b = el("button", "slip-btn");
+    b.type = "button";
+    b.dataset.id = slip.id;
+    b.title = slip.note;
+    b.append(el("span", "t", slip.title), el("span", "n", slip.note));
+    b.addEventListener("click", () => pickSlip(slip));
+    const li = el("li");
+    li.append(b);
+    ul.append(li);
   }
-  const li = document.createElement("li");
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "slip-btn";
-  b.dataset.id = slip.id;
-  b.innerHTML = `<span class="num"></span><span class="t"></span><span class="n"></span>`;
-  b.querySelector(".num")!.textContent = String(idx + 1).padStart(2, "0");
-  b.querySelector(".t")!.textContent = slip.title;
-  b.querySelector(".n")!.textContent = slip.note;
-  b.addEventListener("click", () => {
-    loadSlip(slip, "print");
-    if (window.innerWidth <= 820) $(".stage").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-  li.append(b);
-  list.append(li);
-});
+  box.append(el("h2", "group-label", group), ul);
+  list.append(box);
+}
 
 function markGallery() {
   list.querySelectorAll<HTMLButtonElement>(".slip-btn").forEach((b) => {
     b.setAttribute("aria-current", String(b.dataset.id === state.slip?.id));
   });
-  $("#editor-label").textContent = state.slip ? `OpenUI Lang · ${state.slip.id}.oui` : "OpenUI Lang";
+  $("#editor-label").textContent = state.slip ? `${state.slip.id}.oui` : "OpenUI Lang";
 }
 
-function loadSlip(slip: Slip, mode: "print" | "instant") {
-  stopPlayback();
+let pickTimer = 0;
+function pickSlip(slip: Slip) {
+  haptic(6);
+  clearTimeout(pickTimer);
+  // On a phone the list is a sheet over the printer. Let it leave first, so the print is seen.
+  const wait = closeSheet() && !still() ? 200 : 0;
+  if (!wait) return loadSlip(slip, "print");
+  loadSlip(slip, "instant", false);
+  pickTimer = window.setTimeout(() => void print(), wait);
+}
+
+function loadSlip(slip: Slip, mode: "print" | "instant", draw = true) {
   clearTimeout(editTimer);
+  clearTimeout(pickTimer);
   hideRefusalToast();
   state.slip = slip;
   state.name = slip.id.replace(/^\d+-/, "");
   editor.value = slip.source;
   job.setSource(slip.source);
-  editor.scrollTop = 0;
+  editorBox.scrollTop = 0;
   markGallery();
-  drawGutter();
-  void render(slip.source, mode);
+  drawLines();
+  updateExports();
+  if (draw) void render(slip.source, mode);
   void writeHash();
 }
 
-// ── Width toggle ─────────────────────────────────────────
-document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
-  b.addEventListener("click", () => setWidth(Number(b.dataset.width) as PaperWidth, true));
-});
-function setWidth(width: PaperWidth, print: boolean) {
-  job.setWidth(width);
-  updateProof();
-  fitPan();
-  showGuideSize();
-  document.querySelectorAll<HTMLButtonElement>(".seg button").forEach((b) => {
-    b.setAttribute("aria-checked", String(Number(b.dataset.width) === width));
+// ── Paper width ──────────────────────────────────────────
+const widthButtons = document.querySelectorAll<HTMLButtonElement>("button[data-width]");
+widthButtons.forEach((b) => {
+  b.addEventListener("click", () => {
+    const width = Number(b.dataset.width) as PaperWidth;
+    if (width === job.width) return;
+    haptic(6);
+    setWidth(width, true);
   });
-  if (!print) return;
-  if (job.playing) stopPlayback();
-  void render(editor.value, "print");
-  void writeHash();
-}
-
-// ── Skip, reprint ────────────────────────────────────────
-function skip() {
-  if (job.playing) {
-    finishPlayback = true;
+});
+function setWidth(width: PaperWidth, andPrint: boolean) {
+  job.setWidth(width);
+  updateExports();
+  showGuideSize();
+  widthButtons.forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.width) === width)));
+  if (!andPrint) {
+    refit();
     return;
   }
-  paper.skip();
-}
-$("#paper").addEventListener("click", () => paper.printing && skip());
-$("#skip").addEventListener("click", skip);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && (paper.printing || job.playing)) skip();
-});
-$("#reprint").addEventListener("click", () => {
-  stopPlayback();
-  void render(editor.value, "print");
-  void writeHash();
-});
-
-// ── Playback: types the current program while the paper prints ──
-const playBtn = $<HTMLButtonElement>("#playback");
-
-/** Ends Playback and puts the full source back in the editor, unchanged. */
-function stopPlayback() {
-  if (!job.playing) return;
-  job.stopPlay();
-  clearTimeout(playTimer);
-  editor.value = job.source;
-  drawGutter();
-  updateProof();
-  editor.readOnly = false;
-  playBtn.textContent = "Playback";
-  $("#playback-tag").hidden = true;
+  void print();
 }
 
-async function playback() {
-  if (job.playing) {
-    finishPlayback = true;
-    return;
-  }
-  // Types whatever is in the editor. Only an empty editor gets the first slip.
-  if (!editor.value.trim()) {
-    loadSlip(SLIPS[0], "instant");
-  }
+// ── Print, skip, tear ────────────────────────────────────
+async function print() {
   clearTimeout(editTimer);
-  if (sourceTooLarge(editor.value)) return;
-  const full = normalizeNewlines(editor.value);
-  job.startPlay(full);
-  finishPlayback = false;
-  editor.readOnly = true;
-  playBtn.textContent = "Finish";
-  $("#playback-tag").hidden = false;
-  editor.value = "";
-  drawGutter();
-  // Start from a blank paper.
-  await render("", "follow", true);
-  let at = 0;
-  let lastRender = 0;
-  const step = async () => {
-    if (!job.playing) return;
-    if (finishPlayback) at = full.length;
-    // Type in short bursts: faster through long strings, a beat at line ends.
-    const ch = full[at] ?? "";
-    at = Math.min(full.length, at + (ch === "\n" ? 1 : 2 + Math.floor(Math.random() * 3)));
-    editor.value = full.slice(0, at);
-    editor.scrollTop = editor.scrollHeight;
-    drawGutter();
-    const now = performance.now();
-    if (at >= full.length) {
-      const r = await render(full, "follow", false);
-      if (r) paper.finish();
-      stopPlayback();
-      // An edit made just before Playback never wrote its link: write it now.
-      void writeHash();
-      return;
-    }
-    if (now - lastRender > 140) {
-      lastRender = now;
-      await render(full.slice(0, at), "follow", true);
-    }
-    playTimer = window.setTimeout(step, full[at - 1] === "\n" ? 90 : 16);
-  };
-  step();
+  clearTimeout(pickTimer);
+  await render(editor.value, "print");
+  void writeHash();
 }
-playBtn.addEventListener("click", () => void playback());
+$("#reprint").addEventListener("click", () => void print());
+$("#dock-print").addEventListener("click", () => {
+  closeSheet();
+  void print();
+});
 
-// ── Downloads ────────────────────────────────────────────
+/** The slip itself: press while it prints to finish at once, press when it hangs to tear it off. */
+function pressSlip() {
+  if (paper.printing) {
+    paper.skip();
+    return;
+  }
+  if (!paper.tear()) return;
+  haptic(16);
+  state.shown = null;
+  machine.classList.remove("stale");
+}
+$("#paper").addEventListener("click", pressSlip);
+$("#paper").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  e.preventDefault();
+  pressSlip();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!closeSheet() && paper.printing) paper.skip();
+  } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    void print();
+  }
+});
+
+// ── Save ─────────────────────────────────────────────────
 // The click checks again: a disabled state can lag one frame behind an edit.
 $("#dl-png").addEventListener("click", () => {
   const r = job.download();
@@ -479,60 +376,209 @@ $("#dl-bin").addEventListener("click", () => {
   if (r) saveDownload(escposDownload(r, state.name));
 });
 
-// ── Copy helpers ─────────────────────────────────────────
+// ── Toast ────────────────────────────────────────────────
+// Only for things that went wrong. It lies over the stage and takes no room.
 const toastEl = $("#toast");
 let toastTimer = 0;
 /** True while the toast shows why a link was refused. */
 let refusalToast = false;
-function toast(text: string, ms = 1600, refusal = false) {
+function toast(text: string, ms = 2400, refusal = false) {
   toastEl.textContent = text;
   toastEl.classList.add("show");
   refusalToast = refusal;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), ms);
+  // A refused link stays until a clean print or a tap. Other notes time out.
+  if (!refusal) toastTimer = window.setTimeout(() => toastEl.classList.remove("show"), ms);
 }
-function hideRefusalToast() {
-  if (!refusalToast) return;
+function hideToast() {
   refusalToast = false;
   clearTimeout(toastTimer);
   toastEl.classList.remove("show");
 }
-async function copy(text: string, done: string) {
+function hideRefusalToast() {
+  if (refusalToast) hideToast();
+}
+toastEl.addEventListener("click", hideToast);
+
+// ── Copy ─────────────────────────────────────────────────
+async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
     const t = document.createElement("textarea");
     t.value = text;
+    t.style.position = "fixed";
+    t.style.opacity = "0";
     document.body.append(t);
     t.select();
     document.execCommand("copy");
     t.remove();
   }
-  toast(done);
 }
-document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => {
-  b.addEventListener("click", () =>
-    copy(AGENT_SNIPPETS.find((s) => s.id === b.dataset.copy)?.text ?? "", "Copied"),
+const flashTimers = new WeakMap<HTMLButtonElement, number>();
+/** Copies, then the button itself says so for a moment. Its width is held, so nothing moves. */
+async function copyFrom(btn: HTMLButtonElement, text: string) {
+  await copyText(text);
+  haptic(6);
+  const label = btn.dataset.label ?? (btn.dataset.label = btn.textContent ?? "");
+  btn.style.minWidth = `${btn.offsetWidth}px`;
+  btn.textContent = "Copied";
+  btn.classList.add("done");
+  clearTimeout(flashTimers.get(btn));
+  flashTimers.set(
+    btn,
+    window.setTimeout(() => {
+      btn.textContent = label;
+      btn.classList.remove("done");
+    }, 1400),
   );
-});
+}
+
+// ── Agent setup ──────────────────────────────────────────
+function snippetBlock(s: AgentSnippet) {
+  const box = el("div", "snippet");
+  box.dataset.id = s.id;
+  if (s.shell) box.dataset.shell = "";
+  const btn = el("button", "copy", "Copy");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `Copy ${s.label} snippet`);
+  btn.addEventListener("click", () => void copyFrom(btn, s.text));
+  // The button floats inside the block, so long lines wrap around it and use the full width below.
+  const pre = el("pre");
+  // Lines break between arguments, not inside one: "openui-thermal" stays whole,
+  // and a shell flag stays with its value ("-g github:…").
+  const code = el("code");
+  const unit = s.shell ? /(-{1,2}[\w-]* \S+|\S+)/ : /(\S+)/;
+  for (const part of s.text.split(unit)) {
+    if (part.length > 0 && part.length <= 40 && /\S/.test(part)) code.append(el("span", "arg", part));
+    else code.append(part);
+  }
+  pre.append(btn, code);
+  box.append(pre);
+  return box;
+}
+$("#snippet-install").append(snippetBlock(INSTALL));
+$("#install-hint").textContent = INSTALL.hint;
+const agentPick = $("#agent-pick");
+// One setup snippet shows at a time, at its own height.
+for (const s of SETUP) {
+  $("#snippet-setup").append(snippetBlock(s));
+  const b = el("button", "", s.label);
+  b.type = "button";
+  b.setAttribute("role", "radio");
+  b.dataset.agent = s.id;
+  b.addEventListener("click", () => {
+    haptic(6);
+    pickAgent(s.id);
+  });
+  agentPick.append(b);
+}
+function pickAgent(id: string) {
+  const chosen = SETUP.find((s) => s.id === id) ?? SETUP[0];
+  agentPick.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.agent === chosen.id)));
+  $("#snippet-setup")
+    .querySelectorAll<HTMLElement>(".snippet")
+    .forEach((box) => {
+      const on = box.dataset.id === chosen.id;
+      box.toggleAttribute("data-on", on);
+      box.inert = !on;
+    });
+  $("#agent-hint").textContent = chosen.hint;
+}
+pickAgent(SETUP[0].id);
+
 /** The size shown is the size of the guide Copy puts on the clipboard: the one for the current width. */
 function showGuideSize() {
   $("#guide-size").textContent = guideSizeText(job.width);
 }
 showGuideSize();
-$("#copy-guide").addEventListener("click", () => copy(guideFor(job.width), "Agent guide copied"));
+const guideBtn = $<HTMLButtonElement>("#copy-guide");
+guideBtn.addEventListener("click", () => void copyFrom(guideBtn, guideFor(job.width)));
+
+// ── Tabs (desktop) and sheets (phone) ────────────────────
+const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs [data-tab]");
+tabs.forEach((b) => {
+  b.addEventListener("click", () => {
+    document.body.dataset.tab = b.dataset.tab;
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t === b)));
+  });
+});
+
+const dockButtons = document.querySelectorAll<HTMLButtonElement>(".dock [data-sheet]");
+function openSheet(name: string) {
+  document.body.dataset.sheet = name;
+  dockButtons.forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.sheet === name)));
+}
+/** Returns true when a sheet was open. */
+function closeSheet(): boolean {
+  if (!document.body.dataset.sheet) return false;
+  delete document.body.dataset.sheet;
+  dockButtons.forEach((b) => b.setAttribute("aria-expanded", "false"));
+  if (document.activeElement === editor) editor.blur();
+  return true;
+}
+dockButtons.forEach((b) => {
+  b.addEventListener("click", () => {
+    haptic(6);
+    if (document.body.dataset.sheet === b.dataset.sheet) closeSheet();
+    else openSheet(b.dataset.sheet!);
+  });
+});
+$("#scrim").addEventListener("click", closeSheet);
+
+// Drag a sheet down by its grip to put it away. It follows the finger.
+document.querySelectorAll<HTMLElement>("[data-grip]").forEach((grip) => {
+  const sheet = grip.closest(".panel") as HTMLElement;
+  let from = 0;
+  let pulled = 0;
+  let last = 0;
+  let speed = 0;
+  grip.addEventListener("pointerdown", (e) => {
+    from = last = e.clientY;
+    pulled = speed = 0;
+    grip.setPointerCapture(e.pointerId);
+    sheet.classList.add("dragging");
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (!sheet.classList.contains("dragging")) return;
+    speed = e.clientY - last;
+    last = e.clientY;
+    pulled = Math.max(0, e.clientY - from);
+    sheet.style.setProperty("--drag", `${pulled}px`);
+  });
+  const end = () => {
+    if (!sheet.classList.contains("dragging")) return;
+    sheet.classList.remove("dragging");
+    sheet.style.removeProperty("--drag");
+    // A tap, a long pull or a quick flick down all put the sheet away.
+    if (pulled < 4 || pulled > 90 || speed > 8) closeSheet();
+  };
+  grip.addEventListener("pointerup", end);
+  grip.addEventListener("pointercancel", end);
+});
+
+// The on-screen keyboard: the open sheet rides above it, where the browser does not already resize the page.
+const vv = window.visualViewport;
+if (vv) {
+  const lift = () => {
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty("--kb", `${Math.round(kb)}px`);
+  };
+  vv.addEventListener("resize", lift);
+  vv.addEventListener("scroll", lift);
+}
 
 // ── Share link ───────────────────────────────────────────
 async function writeHash() {
   const hash = state.slip
     ? `slip=${state.slip.id}&w=${job.width}`
-    : // During Playback the editor holds a half-typed prefix; the link carries the full program.
-      await encodeShare({ source: job.source, width: job.width });
+    : await encodeShare({ source: job.source, width: job.width });
   history.replaceState(null, "", `#${hash}`);
 }
-$("#share").addEventListener("click", async () => {
+const shareBtn = $<HTMLButtonElement>("#share");
+shareBtn.addEventListener("click", async () => {
   await writeHash();
-  await copy(location.href, "Link copied");
+  await copyFrom(shareBtn, location.href);
 });
 
 async function readHash(): Promise<boolean> {
@@ -548,8 +594,8 @@ async function readHash(): Promise<boolean> {
     loadSlip(SLIPS.find((s) => s.id === link.slip)!, "print");
     return true;
   }
-  stopPlayback();
   clearTimeout(editTimer);
+  clearTimeout(pickTimer);
   hideRefusalToast();
   setWidth(link.width, false);
   state.slip = null;
@@ -557,33 +603,33 @@ async function readHash(): Promise<boolean> {
   editor.value = link.source;
   job.setSource(link.source);
   markGallery();
-  drawGutter();
+  drawLines();
   void render(link.source, "print");
   return true;
 }
 /** A link that loads nothing: empty editor, the link's width, the reason in the issue list, no downloads. */
 function rejectLink(message: string, width: PaperWidth) {
-  stopPlayback();
-  // A keystroke just before the link must not render or rewrite the URL after it.
+  // A keystroke or a picked slip just before the link must not render or rewrite the URL after it.
   clearTimeout(editTimer);
+  clearTimeout(pickTimer);
+  // Nothing printed for this link. An older slip must not hang there as if it had.
+  state.shown = null;
+  paper.clear();
   setWidth(width, false);
   state.slip = null;
   state.name = "my-slip";
   editor.value = "";
   markGallery();
-  drawGutter();
-  // The label and the .bin name follow the width now selected, even while the
-  // paper still shows the previous print (dimmed).
   showPrinterWidth(width);
   refuse(message);
-  // The issue list can sit below the fold on a phone; say it where the visitor is looking too.
-  toast(message, 6000, true);
+  // The issue list is inside a sheet on a phone; say it where the visitor is looking too.
+  toast(message, 0, true);
 }
 window.addEventListener("hashchange", () => void readHash());
 
 // ── Boot ─────────────────────────────────────────────────
-applyScale();
-// Phones default to 58 mm: 384 dots show whole at 1 CSS px per dot. 80 mm stays
-// one tap away and pans at the same exact scale.
-if (narrowScreen()) setWidth(58, false);
+refit();
+// Phones default to 58 mm: the whole strip shows, blank margins included.
+// 80 mm stays one tap away.
+if (stage.clientWidth < 600) setWidth(58, false);
 if (!(await readHash())) loadSlip(SLIPS[0], "print");

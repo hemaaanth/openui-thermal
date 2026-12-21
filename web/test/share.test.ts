@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BROKEN_LINK, decodeShare, encodeShare, readLink, unknownSlipMessage } from "../src/share";
 import { MAX_SOURCE_CHARS, MAX_SOURCE_LINES, lineCount, sourceTooLarge } from "../src/limits";
@@ -81,7 +81,7 @@ describe("share links", () => {
 });
 
 describe("readLink: what a URL hash loads", () => {
-  const ids = ["01-email-triage", "03-gate-change"];
+  const ids = ["01-email-triage", "04-incident"];
 
   it("a present but empty slip= is refused, like any slip that does not exist (repair 1 blocker)", async () => {
     expect(await readLink("#w=80&slip=", ids, 58)).toEqual({ rejected: "Share link names no slip. Pick a slip.", width: 80 });
@@ -99,8 +99,22 @@ describe("readLink: what a URL hash loads", () => {
   });
 
   it("a known slip loads at the link's width, or the screen default when it has none", async () => {
-    expect(await readLink("#slip=03-gate-change&w=58", ids, 80)).toEqual({ slip: "03-gate-change", width: 58 });
-    expect(await readLink("#slip=03-gate-change", ids, 58)).toEqual({ slip: "03-gate-change", width: 58 });
+    expect(await readLink("#slip=04-incident&w=58", ids, 80)).toEqual({ slip: "04-incident", width: 58 });
+    expect(await readLink("#slip=04-incident", ids, 58)).toEqual({ slip: "04-incident", width: 58 });
+  });
+
+  it("an old link to a slip that was removed is refused, against the real slip list", async () => {
+    const real = readdirSync("examples/showcase")
+      .filter((f) => f.endsWith(".oui"))
+      .map((f) => f.slice(0, -4));
+    expect(real).toHaveLength(12);
+    expect(real).not.toContain("03-gate-change");
+    for (const gone of ["03-gate-change", "06-daily-metrics", "08-packing-list"]) {
+      expect(await readLink(`#w=58&slip=${gone}`, real, 80)).toEqual({ rejected: unknownSlipMessage(gone), width: 58 });
+      expect(await readLink(`#slip=${gone}`, real, 80)).toEqual({ rejected: unknownSlipMessage(gone), width: 80 });
+    }
+    // Every slip that exists still loads by id.
+    for (const id of real) expect(await readLink(`#slip=${id}&w=80`, real, 58)).toEqual({ slip: id, width: 80 });
   });
 
   it("a program link loads; a broken one is refused at the link's width", async () => {
