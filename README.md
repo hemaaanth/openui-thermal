@@ -33,7 +33,7 @@ Open `tasks.png`. Keep `tasks.oui` for the print commands below.
 | Criterion | What it does | Proof |
 | --- | --- | --- |
 | Originality | An agent can put an OpenUI Lang checklist on receipt paper. It can use `get_print_guide` and `print_openui` over [MCP](#print-from-an-agent) or run the [CLI](#print-from-a-shell). | [Email triage, checklist and meeting brief](#an-urgent-email-a-morning-checklist-and-a-meeting-brief) |
-| Real demo | Six slips printed on an 80 mm ESC/POS printer over TCP and were checked by hand. The virtual printer draws the same bitmap. | [What was tested](#what-was-tested) · The [page test](web/test/page.test.ts) checks all twelve examples at both widths against the Node render, dot for dot. |
+| Real demo | Six slips printed on an 80 mm ESC/POS printer over TCP and were checked by hand. The virtual printer draws the same bitmap. | [What was tested](#what-was-tested) · The [page test](web/test/page.test.ts) checks all nineteen examples at both widths against the Node render, dot for dot. |
 | Reaction | Tear off a slip. Tick the boxes with a pen. Scan a QR code. | [Open the virtual printer](https://hemaaanth.github.io/openui-thermal/) and press **Print**. No API key needed. |
 | OpenUI in the loop | The model answers in OpenUI Lang 1.3.0. The [parser](src/core/program.ts) uses [`@openuidev/lang-core` 1.3.0](package.json). | [The library](src/core/library.ts) uses `defineComponent` and `createLibrary` for [20 printable components](#the-slip-language). `generateSystemPrompt` builds the model's instructions from that library. |
 
@@ -161,7 +161,7 @@ link = QR("https://example.org/checkout", "Open checkout runbook")</pre>
 | Numbers | `Stat`, `Stats`, `Chart`, `Sparkline`, `Progress` |
 | Codes and images | `QR`, `Image` |
 
-[Browse twelve example programs](examples/showcase/). The pull request review uses `Col` for its file table. The incident slip shows latency with a `Sparkline`. The standup slip uses a `Progress` bar for sprint points.
+[Browse nineteen example programs](examples/showcase/). The pull request review uses `Col` for its file table. The incident slip shows latency with a `Sparkline`. The standup slip uses a `Progress` bar for sprint points.
 
 Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80 mm specimen](docs/slips/label-specimen-80.png).
 
@@ -175,8 +175,8 @@ Small labels use an 11×22 Terminus font with solid two-dot strokes. [See the 80
 | CUPS | A stand-in for `lp` checked raw queue arguments, bytes and error handling. |
 | Agent tools | On `main`, the MCP SDK client listed both tools, requested a dry run and verified that the server blocked invalid slips. [One Codex CLI run](docs/proof/unit-2/README.md) used the emulator at `ff15e97`. |
 | Live virtual printer | In an independent Chromium review, the printer sat at the exact center of the page at window widths from 1180 to 1920 px and did not move while slips printed (0 px). Broken share links are refused with a reason. The page makes only same-origin requests, and its fonts ship from the repo. |
-| Automated tests | `npm test` passes 232 of 232 tests on Node 20 and 22. |
-| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). For all twelve examples at 58 mm and 80 mm, the [page test](web/test/page.test.ts) compares the ink pixels drawn by the virtual printer with the Node bitmap dot for dot. |
+| Automated tests | `npm test` passes 246 of 246 tests on Node 20 and 22. |
+| Pixel equality | In an independent check, the PNG, decoded ESC/POS and bitmap matched dot for dot in 24 of 24 cases (4 basic examples × 2 widths × 3 cut modes). For all nineteen examples at 58 mm and 80 mm, the [page test](web/test/page.test.ts) compares the ink pixels drawn by the virtual printer with the Node bitmap dot for dot. |
 
 ## Printer requirements
 
