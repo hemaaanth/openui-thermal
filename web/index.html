@@ -47,23 +47,24 @@
     <main class="stage-wrap" aria-label="Virtual printer">
       <div class="stage" id="stage">
         <div class="scene" id="machine" data-width="80" data-state="empty" data-led="ready">
-          <div class="rig">
-            <div class="wall-shadow" aria-hidden="true"></div>
-            <div class="chute">
+          <div class="wall-shadow" aria-hidden="true"></div>
+          <!-- The only thing that scrolls: the paper, below the slot line. -->
+          <div class="chute" id="chute">
+            <div class="run">
               <div class="slip" id="paper" role="button" tabindex="0" aria-label="Printed slip. Press to tear it off." title="Tear off">
                 <div class="sheet"></div>
                 <canvas class="ink" role="img" aria-label="Rendered slip bitmap"></canvas>
               </div>
-              <div class="cast" aria-hidden="true"></div>
             </div>
-            <div class="printer">
-              <span class="printer-name" id="printer-name">OT-80 · 203 dpi</span>
-              <div class="controls">
-                <span class="led" aria-hidden="true"></span>
-                <button type="button" class="key" id="reprint" title="Print (Ctrl or ⌘ + Enter)">Print</button>
-              </div>
-              <div class="mouth" aria-hidden="true"><div class="bar"></div></div>
+          </div>
+          <div class="cast" aria-hidden="true"></div>
+          <div class="printer">
+            <span class="printer-name" id="printer-name">OT-80 · 203 dpi</span>
+            <div class="controls">
+              <span class="led" aria-hidden="true"></span>
+              <button type="button" class="key" id="reprint" title="Print (Ctrl or ⌘ + Enter)">Print</button>
             </div>
+            <div class="mouth" aria-hidden="true"><div class="bar"></div></div>
           </div>
         </div>
       </div>

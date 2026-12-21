@@ -6,8 +6,9 @@
   Phone and tablet: the printer fills the screen. The same panels open as
   sheets from the dock.
 
-  The rule that keeps the page still: the paper is absolutely positioned and
-  moves only by transform. No print can move any other box.
+  The rules that keep the page still: the paper is absolutely positioned and
+  moves only by transform, and the paper is the only thing that scrolls. The
+  printer is pinned. No print and no scroll can move any other box.
 */
 
 :root {
@@ -184,6 +185,9 @@ p {
   min-height: 0;
   background: var(--rail);
 }
+.panel:focus {
+  outline: none;
+}
 .panel-body {
   flex: 1;
   min-height: 0;
@@ -247,7 +251,20 @@ p {
     transform 200ms var(--spring);
 }
 .slip-btn .t {
+  display: inline-flex;
+  flex-direction: column;
   white-space: nowrap;
+}
+/* Holds the width of the bold title, so picking a slip moves nothing beside it. */
+.slip-btn .t::after {
+  content: attr(data-t);
+  height: 0;
+  overflow: hidden;
+  font-weight: 550;
+  visibility: hidden;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .slip-btn .n {
   flex: 1;
@@ -268,6 +285,9 @@ p {
 .slip-btn[aria-current="true"] {
   background: rgba(20, 20, 25, 0.07);
   color: var(--ink);
+}
+/* Only the title goes bold. The note keeps its weight, so its text stays where it is. */
+.slip-btn[aria-current="true"] .t {
   font-weight: 550;
 }
 
@@ -296,43 +316,25 @@ p {
 .stage {
   position: absolute;
   inset: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  /* A long slip runs off the bottom of the stage. It fades there, it is not cut. */
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
-  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
-}
-.stage::-webkit-scrollbar {
-  display: none;
+  overflow: hidden;
 }
 .scene {
   --top: 56px;
   --printer-h: 132px;
   --bottom: 72px;
   --tooth: 6px;
-  position: relative;
-  min-height: 100%;
-  /* Set once, before a print starts. The strip then moves inside it. */
-  height: calc(var(--top) + var(--printer-h) + var(--hang, 0px) + var(--bottom));
-  overflow: hidden;
-}
-.rig {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--rig-x, 0px);
-  width: var(--body-w, 100%);
+  inset: 0;
+  overflow: hidden;
 }
 
 /* The printer. Front view: lid above the seam, fascia with the slot below it. */
 .printer {
   position: absolute;
   top: var(--top);
-  right: 0;
-  left: 0;
+  left: var(--rig-x, 0px);
   z-index: 2;
+  width: var(--body-w, 100%);
   height: var(--printer-h);
   border-radius: 16px 16px 7px 7px;
   background:
@@ -472,20 +474,39 @@ p {
 .wall-shadow {
   position: absolute;
   top: calc(var(--top) + var(--printer-h) - 10px);
-  right: 2%;
-  left: 2%;
+  left: calc(var(--rig-x, 0px) + var(--body-w, 100%) * 0.02);
+  width: calc(var(--body-w, 100%) * 0.96);
   height: 54px;
   background: radial-gradient(50% 100% at 50% 0%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 72%);
   filter: blur(7px);
 }
 
-/* Everything below the slot. The strip is clipped at the slot line. */
+/*
+  Everything below the slot. The strip is clipped at the slot line. This box is
+  the page's one scroller: a long slip scrolls here, under a printer that stays put.
+*/
 .chute {
   position: absolute;
   top: calc(var(--top) + var(--printer-h));
   right: 0;
   bottom: 0;
   left: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* A long slip runs off the bottom of the stage. It fades there, it is not cut. */
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+}
+.chute::-webkit-scrollbar {
+  display: none;
+}
+/* The length of paper to scroll through. Set once, before a print starts. The strip then moves inside it. */
+.run {
+  position: relative;
+  min-height: 100%;
+  height: calc(var(--hang, 0px) + var(--bottom));
   overflow: hidden;
 }
 .slip {
@@ -541,8 +562,9 @@ canvas.ink.smooth {
 /* The printer's shadow on the paper, just under the slot. */
 .cast {
   position: absolute;
-  top: 0;
+  top: calc(var(--top) + var(--printer-h));
   left: 0;
+  z-index: 1;
   width: var(--paper-w, 0px);
   height: 16px;
   transform: translate3d(var(--slip-x, 0px), 0, 0);
@@ -638,6 +660,8 @@ canvas.ink.smooth {
   color: #fff;
   font-size: 13px;
   line-height: 1.4;
+  /* A message can carry a long unbroken name from a link. It wraps, it never spills. */
+  overflow-wrap: anywhere;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 8px);
@@ -742,6 +766,13 @@ canvas.ink.smooth {
   -webkit-user-select: none;
   user-select: none;
 }
+/* Over the size limits: the whole text as one plain block. No numbers, no colours. */
+.lines > div.plain {
+  counter-increment: none;
+}
+.lines > div.plain::before {
+  content: none;
+}
 .lines > div.bad {
   background: rgba(196, 50, 31, 0.07);
   box-shadow: inset 2px 0 0 var(--bad);
@@ -828,6 +859,10 @@ canvas.ink.smooth {
 }
 .issue:disabled {
   cursor: default;
+}
+.issue .msg {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .issue .pos {
   color: var(--bad);
@@ -935,8 +970,11 @@ canvas.ink.smooth {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* One argument is one unit: it wraps whole. Only an argument wider than the block breaks inside. */
 .snippet .arg {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
 }
 .snippet[data-shell] code::before {
   content: "$ ";
@@ -971,8 +1009,10 @@ canvas.ink.smooth {
 /* ── Desktop: three columns ─────────────────────────────── */
 
 @media (min-width: 1180px) {
+  /* The two rails are the same width, so the printer is at the centre of the window. */
   body {
-    grid-template-columns: clamp(232px, 17vw, 320px) minmax(0, 1fr) clamp(340px, 26vw, 520px);
+    --side: clamp(300px, calc((100vw - 760px) / 2), 400px);
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
     grid-template-rows: minmax(0, 1fr);
   }
   .topbar,

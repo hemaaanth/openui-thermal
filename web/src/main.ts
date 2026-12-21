@@ -8,7 +8,7 @@ import { escposDownload, extraBlockers, pngDownload, saveDownload } from "./down
 import { MAX_SOURCE_CHARS, normalizeNewlines, sourceTooLarge } from "./limits";
 import { PrintJob } from "./job";
 import { INSTALL, SETUP, type AgentSnippet } from "./agent";
-import { highlightLine } from "./highlight";
+import { editorRows } from "./highlight";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
@@ -38,6 +38,16 @@ const job = new PrintJob();
 
 const machine = $("#machine");
 const stage = $("#stage");
+/** The paper's scroller. The printer is outside it and stays put. */
+const chute = $("#chute");
+// The wheel over the printer still scrolls the paper under it.
+stage.addEventListener(
+  "wheel",
+  (e) => {
+    if (!chute.contains(e.target as Node)) chute.scrollTop += e.deltaY;
+  },
+  { passive: true },
+);
 const paper = new Paper(machine);
 const editor = $<HTMLTextAreaElement>("#source");
 editor.maxLength = MAX_SOURCE_CHARS;
@@ -118,7 +128,8 @@ async function render(raw: string, mode: "print" | "instant") {
     return result;
   }
   state.shown = result;
-  if (mode === "print") stage.scrollTop = 0;
+  // A new print starts at the slot. Only the paper scrolls back; the printer does not move.
+  if (mode === "print") chute.scrollTop = 0;
   paper.show(result.bitmap, width, mode);
   showPrinterWidth(width);
   // A clean print answers a refused link: its toast is no longer news.
@@ -156,15 +167,17 @@ function updateExports() {
 // way, so a number always sits beside its own line.
 let issueLines = new Map<number, "bad" | "warn">();
 function drawLines() {
-  // Over the limits the rows stay empty: one row per line would stall the page.
-  if (sourceTooLarge(editor.value)) {
-    linesEl.replaceChildren();
+  const view = editorRows(editor.value);
+  if (view.plain) {
+    // Over the limits: plain text, still there to read and to cut down.
+    // A last empty line needs something in it to get its height.
+    linesEl.replaceChildren(el("div", "plain", view.text.endsWith("\n") || !view.text ? `${view.text}\u200b` : view.text));
     return;
   }
-  const rows = editor.value.split("\n").map((line, i) => {
+  const rows = view.rows.map((tokens, i) => {
     const row = el("div", issueLines.get(i + 1) ?? "");
-    if (!line) row.textContent = "\u200b";
-    for (const [kind, text] of highlightLine(line)) {
+    if (!tokens.length) row.textContent = "\u200b";
+    for (const [kind, text] of tokens) {
       if (kind === "text") row.append(text);
       else row.append(el("span", `t-${kind}`, text));
     }
@@ -208,11 +221,33 @@ function jumpTo(line?: number, column?: number) {
   const lines = editor.value.split("\n");
   let at = 0;
   for (let i = 0; i < line - 1 && i < lines.length; i++) at += lines[i].length + 1;
-  at += Math.max(0, (column ?? 1) - 1);
+  const col = Math.max(0, (column ?? 1) - 1);
+  at += col;
   editor.focus({ preventScroll: true });
   editor.setSelectionRange(at, at);
   const row = linesEl.children[Math.min(line, linesEl.children.length) - 1] as HTMLElement | undefined;
-  if (row) editorBox.scrollTop = Math.max(0, row.offsetTop - 48);
+  if (!row) return;
+  // A long line wraps over many rows of text. Scroll to the row the column is on, not to the line's first.
+  const top = (charTop(row, col) ?? row.getBoundingClientRect().top) - editorBox.getBoundingClientRect().top;
+  editorBox.scrollTop = Math.max(0, editorBox.scrollTop + top - 48);
+}
+/** Viewport y of the character at `col` in a drawn source line. Past the end: of its last character. */
+function charTop(row: HTMLElement, col: number): number | null {
+  const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let left = col;
+  let top: number | null = null;
+  for (let node = walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) {
+    if (!node.length) continue;
+    const at = Math.min(left, node.length - 1);
+    range.setStart(node, at);
+    range.setEnd(node, at + 1);
+    const rects = range.getClientRects();
+    if (rects.length) top = rects[rects.length - 1].top;
+    if (left < node.length) break;
+    left -= node.length;
+  }
+  return top;
 }
 
 // ── Editor ───────────────────────────────────────────────
@@ -260,7 +295,10 @@ for (const group of GROUPS) {
     b.type = "button";
     b.dataset.id = slip.id;
     b.title = slip.note;
-    b.append(el("span", "t", slip.title), el("span", "n", slip.note));
+    const title = el("span", "t", slip.title);
+    // The style sheet reserves the bold width from this, so the current mark moves nothing.
+    title.dataset.t = slip.title;
+    b.append(title, el("span", "n", slip.note));
     b.addEventListener("click", () => pickSlip(slip));
     const li = el("li");
     li.append(b);
@@ -446,9 +484,9 @@ function snippetBlock(s: AgentSnippet) {
   // The button floats inside the block, so long lines wrap around it and use the full width below.
   const pre = el("pre");
   // Lines break between arguments, not inside one: "openui-thermal" stays whole,
-  // and a shell flag stays with its value ("-g github:…").
+  // and a shell flag stays with the word before it ("install -g"), so it never sits alone on a line.
   const code = el("code");
-  const unit = s.shell ? /(-{1,2}[\w-]* \S+|\S+)/ : /(\S+)/;
+  const unit = s.shell ? /(\S+ -{1,2}[\w-]*(?= )|\S+)/ : /(\S+)/;
   for (const part of s.text.split(unit)) {
     if (part.length > 0 && part.length <= 40 && /\S/.test(part)) code.append(el("span", "arg", part));
     else code.append(part);
@@ -505,18 +543,38 @@ tabs.forEach((b) => {
 });
 
 const dockButtons = document.querySelectorAll<HTMLButtonElement>(".dock [data-sheet]");
+/** What an open sheet covers. Not reachable by Tab or by a screen reader while it is covered. */
+const covered = [$(".topbar"), stage];
+const sheetPanel = (name?: string) => (name ? document.getElementById(`panel-${name}`) : null);
 function openSheet(name: string) {
   document.body.dataset.sheet = name;
   dockButtons.forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.sheet === name)));
+  for (const node of covered) node.inert = true;
+  // Focus goes into the sheet, so Tab starts at its first control.
+  const panel = sheetPanel(name);
+  if (panel) {
+    panel.tabIndex = -1;
+    panel.focus({ preventScroll: true });
+  }
 }
 /** Returns true when a sheet was open. */
 function closeSheet(): boolean {
-  if (!document.body.dataset.sheet) return false;
+  const name = document.body.dataset.sheet;
+  if (!name) return false;
+  const panel = sheetPanel(name);
+  const active = document.activeElement;
+  const inside = !active || active === document.body || !!panel?.contains(active);
   delete document.body.dataset.sheet;
   dockButtons.forEach((b) => b.setAttribute("aria-expanded", "false"));
-  if (document.activeElement === editor) editor.blur();
+  for (const node of covered) node.inert = false;
+  // Focus goes back to the button that opened the sheet.
+  if (inside) [...dockButtons].find((b) => b.dataset.sheet === name)?.focus({ preventScroll: true });
   return true;
 }
+// A window made wide enough for the three columns has no sheets.
+matchMedia("(min-width: 1180px)").addEventListener("change", (e) => {
+  if (e.matches) closeSheet();
+});
 dockButtons.forEach((b) => {
   b.addEventListener("click", () => {
     haptic(6);
